@@ -1,0 +1,45 @@
+# 시세 집계 파이프라인 (3단계)
+
+## 데이터 입력: `seed_sales.csv`
+번개장터 앱에서 **판매완료** 매물을 직접 보고 한 줄씩 입력 (시연용 초기 기준 데이터셋, 자동 수집 아님)
+
+| 칸 | 예시 | 설명 |
+|---|---|---|
+| model_key | `galaxy-s23_256gb` | `models.csv` 첫 칸에 있는 값 그대로 |
+| price | `430000` | 판매가 (쉼표 있어도 됨) |
+| sold_date | `2026-12-01` | 판매일 (YYYY-MM-DD). 정확히 모르면 대략 |
+| grade | `A` | S/A/B/C. 모르면 **비워두기** → memo로 자동 추정 |
+| memo | `생활기스 조금` | 판매글의 상태 설명 한 줄 (선택) |
+
+예시:
+```
+model_key,price,sold_date,grade,memo
+galaxy-s23_256gb,430000,2026-12-01,A,
+galaxy-s23_256gb,410000,2026-12-02,,생활기스 조금
+iphone-6s_32gb,60000,2026-11-29,,배터리 교체함
+```
+- 기종당 **10~15건** 목표. 5건 미만이면 앱에서 '데이터 부족'으로 표시됨
+- 엑셀로 열어서 입력해도 됨. 저장할 때 **CSV UTF-8** 형식으로
+- 출고가는 `models.csv`의 `release_price` 칸 (감가율 표시용, 비워도 동작함)
+
+## 실행
+```
+python aggregate.py                 # 미리보기 (Firestore 안 건드림, out_prices.json 생성)
+python aggregate.py --upload        # Firestore에 저장
+python -m unittest -v test_aggregate.py   # 테스트 24개
+```
+`--upload`는 Firebase 서비스 계정 키가 필요:
+`GOOGLE_APPLICATION_CREDENTIALS=키파일경로` (키 파일은 절대 git에 올리지 말 것)
+
+## 처리 순서
+검증(기종·가격·날짜·등급) → 중복 제거 → 등급 추정(메모 키워드, 여러 개면 나쁜 쪽, 없으면 A)
+→ A급 환산(가격 ÷ 상태계수) → 최근 90일만 → IQR 이상치 제거(4건 이상일 때)
+→ P25/중앙값/P75 (엑셀 QUARTILE.INC 방식) → 5건 미만 비공개 → 7일 변동률(history 비교) → 출고가 대비 잔존율
+
+## 저장 구조
+- `prices/{model_key}`: modelName, storage, releasePrice, median, p25, p75, sampleCount, outlierCount,
+  change7d, residualRate, source(MANUAL_SEED/USER_TRANSACTION/MIXED), updatedAt, aggregationVersion
+- `prices/{model_key}/history/{YYYY-MM-DD}`: median, p25, p75, sampleCount
+- `pipelineRuns/{실행시각}`: status, inputCount, rejectedCount, outlierCount, updatedModels, aggregationVersion
+
+상태계수(S 1.05 / A 1.00 / B 0.90 / C 0.80)와 최소 표본(5)은 앱 `domain/Grade.kt`, `MarketRules.kt`와 같은 값. 바꾸면 둘 다 바꿀 것.

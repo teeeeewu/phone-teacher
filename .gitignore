@@ -16,3 +16,9 @@ local.properties
 
 # Firebase 설정 (API 키 포함, 저장소에 안 올림)
 app/google-services.json
+
+# 파이프라인
+pipeline/out_prices.json
+pipeline/__pycache__/
+*-firebase-adminsdk-*.json
+serviceAccount*.json

@@ -1,0 +1,121 @@
+"""파이프라인 계산 함수 테스트 (표준 라이브러리 unittest 만 사용)
+실행: python -m unittest -v test_aggregate.py
+"""
+import unittest
+from datetime import date
+
+from aggregate import (Sale, aggregate_model, change_rate, estimate_grade, parse_sale,
+                       quartiles, remove_outliers, to_a_grade)
+
+MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": None}}
+TODAY = date(2026, 12, 8)
+
+
+def sale(price, grade="A", d=date(2026, 12, 1)):
+    return Sale("galaxy-s23_256gb", price, d, grade, "MANUAL_SEED")
+
+
+class GradeTest(unittest.TestCase):
+    def test_단서_없으면_A(self):
+        self.assertEqual(estimate_grade("배터리 92%"), "A")
+
+    def test_미개봉은_S(self):
+        self.assertEqual(estimate_grade("미개봉 새제품"), "S")
+
+    def test_생활기스는_B(self):
+        self.assertEqual(estimate_grade("생활기스 조금 있어요"), "B")
+
+    def test_여러_단서면_나쁜_쪽(self):
+        self.assertEqual(estimate_grade("외관 깨끗한데 액정 깨짐"), "C")
+
+    def test_대소문자_무시(self):
+        self.assertEqual(estimate_grade("B급 입니다"), "B")
+
+    def test_B급_A급환산(self):
+        self.assertAlmostEqual(to_a_grade(360_000, "B"), 400_000)
+
+
+class StatsTest(unittest.TestCase):
+    def test_사분위수_엑셀과_같음(self):
+        # 엑셀 QUARTILE.INC({1..8}) = 2.75 / 4.5 / 6.25
+        self.assertEqual(quartiles([1, 2, 3, 4, 5, 6, 7, 8]), (2.75, 4.5, 6.25))
+
+    def test_IQR_극단값_제거(self):
+        kept, removed = remove_outliers([400, 410, 420, 430, 440, 100])   # 100은 사기 의심가
+        self.assertEqual(removed, 1)
+        self.assertNotIn(100, kept)
+
+    def test_IQR_정상값은_유지(self):
+        kept, removed = remove_outliers([400, 410, 420, 430, 440])
+        self.assertEqual(removed, 0)
+
+    def test_4건_미만은_판단_안함(self):
+        kept, removed = remove_outliers([100, 400, 900])
+        self.assertEqual((len(kept), removed), (3, 0))
+
+
+class AggregateTest(unittest.TestCase):
+    def test_5건_미만은_비공개(self):
+        r = aggregate_model([sale(400_000)] * 4, date(2026, 9, 1))
+        self.assertIsNone(r["median"])
+        self.assertEqual(r["sampleCount"], 4)
+
+    def test_등급_섞여도_A급_기준으로_집계(self):
+        sales = [sale(400_000), sale(400_000), sale(400_000), sale(360_000, "B"), sale(420_000, "S")]
+        r = aggregate_model(sales, date(2026, 9, 1))
+        self.assertEqual(r["median"], 400_000)   # B급 36만=A급 40만, S급 42만=A급 40만
+        self.assertEqual(r["source"], "MANUAL_SEED")
+
+    def test_기간_밖_판매는_제외(self):
+        old = [sale(100_000, d=date(2026, 1, 1))] * 5
+        r = aggregate_model(old + [sale(400_000)] * 5, date(2026, 9, 1))
+        self.assertEqual(r["median"], 400_000)
+        self.assertEqual(r["sampleCount"], 5)
+
+    def test_출처가_섞이면_MIXED(self):
+        sales = [sale(400_000)] * 3 + [Sale("galaxy-s23_256gb", 400_000, date(2026, 12, 1), "A", "USER_TRANSACTION")] * 2
+        self.assertEqual(aggregate_model(sales, date(2026, 9, 1))["source"], "MIXED")
+
+
+class ChangeRateTest(unittest.TestCase):
+    def test_7일전_대비_하락률(self):
+        self.assertEqual(change_rate(388_000, {"2026-12-01": 400_000}, TODAY), -0.03)
+
+    def test_7일_안된_기록은_비교_안함(self):
+        self.assertIsNone(change_rate(388_000, {"2026-12-05": 400_000}, TODAY))
+
+    def test_여러_기록중_7일_넘은_가장_최근(self):
+        h = {"2026-11-20": 500_000, "2026-11-30": 400_000, "2026-12-05": 390_000}
+        self.assertEqual(change_rate(420_000, h, TODAY), 0.05)
+
+    def test_오늘_시세_없으면_None(self):
+        self.assertIsNone(change_rate(None, {"2026-12-01": 400_000}, TODAY))
+
+
+class ParseTest(unittest.TestCase):
+    def ok(self, **kw):
+        row = {"model_key": "galaxy-s23_256gb", "price": "430,000", "sold_date": "2026-12-01", "grade": "", "memo": ""}
+        row.update(kw)
+        return parse_sale(row, MODELS, "MANUAL_SEED", TODAY)
+
+    def test_쉼표_가격_허용(self):
+        self.assertEqual(self.ok()[0].price, 430_000)
+
+    def test_등급_비면_메모로_추정(self):
+        self.assertEqual(self.ok(memo="찍힘 있음")[0].grade, "B")
+
+    def test_모르는_기종_거부(self):
+        self.assertIsNone(self.ok(model_key="iphone-99")[0])
+
+    def test_미래_날짜_거부(self):
+        self.assertIsNone(self.ok(sold_date="2027-01-01")[0])
+
+    def test_0원_거부(self):
+        self.assertIsNone(self.ok(price="0")[0])
+
+    def test_이상한_등급_거부(self):
+        self.assertIsNone(self.ok(grade="Z")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

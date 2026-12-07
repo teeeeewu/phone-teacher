@@ -1,0 +1,312 @@
+"""
+폰선생 시세 집계 파이프라인 (3단계)
+
+입력
+  - models.csv      : 집계 대상 기종 13개 + 출고가
+  - seed_sales.csv  : 초기 기준 데이터셋 (번장 판매완료 가격을 사람이 확인해 입력, MANUAL_SEED)
+  - (선택) 앱 사용자 판매완료 기록 (통계 활용에 동의한 사용자만, USER_TRANSACTION)
+
+처리
+  검증 → 등급 추정(메모 키워드) → A급 환산(가격 ÷ 상태계수) → IQR 이상치 제거
+  → P25 / 중앙값 / P75 → 7일 변동률 → 5건 미만이면 비공개
+
+출력
+  - prices/{model_key}                 : 앱이 읽는 기종별 시세 (A급 기준)
+  - prices/{model_key}/history/{날짜}  : 날짜별 기록 (7일 변동률 계산용)
+  - pipelineRuns/{실행시각}            : 실행 기록
+
+사용법
+  python aggregate.py                 # 계산만 하고 결과 출력 (Firestore 안 건드림)
+  python aggregate.py --upload        # Firestore에 저장 (GOOGLE_APPLICATION_CREDENTIALS 필요)
+  python aggregate.py --upload --with-users   # 사용자 판매 기록까지 포함
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import statistics
+import sys
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+AGGREGATION_VERSION = 1
+MIN_SAMPLE = 5          # 앱 MarketRules.MIN_SOLD_COUNT 와 같은 값
+MAX_PRICE = 100_000_000 # 앱 PriceInput.MAX_PRICE 와 같은 값
+KST = timezone(timedelta(hours=9))
+
+# 앱 domain/Grade.kt 와 같은 값 (바꾸면 둘 다 바꿀 것)
+GRADE_FACTOR = {"S": 1.05, "A": 1.00, "B": 0.90, "C": 0.80}
+GRADE_ORDER = ["S", "A", "B", "C"]   # 뒤로 갈수록 나쁨
+
+# 판매글 메모에서 상태를 추정하는 키워드 (동의어 묶음)
+GRADE_KEYWORDS = {
+    "S": ["미개봉", "새제품", "새폰", "미사용", "s급"],
+    "A": ["a급", "깨끗", "기스없", "기스 없", "흠집없", "흠집 없", "외관 깨끗"],
+    "B": ["b급", "생활기스", "생활 기스", "잔기스", "찍힘", "모서리", "잔상 약", "배터리 효율 8"],
+    "C": ["c급", "파손", "깨짐", "깨진", "금감", "액정 깨", "번인", "잔상 심", "부품용", "고장"],
+}
+
+ROOT = Path(__file__).resolve().parent
+
+
+# ---------------------------------------------------------------- 순수 계산 함수 (테스트 대상)
+
+def estimate_grade(memo: str) -> str:
+    """메모에서 등급 추정. 여러 등급 단서가 있으면 나쁜 쪽, 단서가 없으면 A."""
+    text = (memo or "").lower()
+    found = [g for g in GRADE_ORDER if any(k in text for k in GRADE_KEYWORDS[g])]
+    return max(found, key=GRADE_ORDER.index) if found else "A"
+
+
+def to_a_grade(price: int, grade: str) -> float:
+    """등급이 섞인 가격을 A급 기준으로 맞춤. 예) B급 360,000원 → 400,000원"""
+    return price / GRADE_FACTOR[grade]
+
+
+def quartiles(values: list[float]) -> tuple[float, float, float]:
+    """(P25, 중앙값, P75). 표본 범위 안에서 선형 보간 (엑셀 QUARTILE.INC 와 같은 방식)"""
+    if len(values) == 1:
+        v = values[0]
+        return v, v, v
+    q1, q2, q3 = statistics.quantiles(values, n=4, method="inclusive")
+    return q1, q2, q3
+
+
+def remove_outliers(values: list[float]) -> tuple[list[float], int]:
+    """IQR 규칙: [Q1 − 1.5·IQR, Q3 + 1.5·IQR] 밖은 제거. 4건 미만이면 판단 불가라 그대로 둠."""
+    if len(values) < 4:
+        return list(values), 0
+    q1, _, q3 = quartiles(values)
+    iqr = q3 - q1
+    low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+    kept = [v for v in values if low <= v <= high]
+    return kept, len(values) - len(kept)
+
+
+def change_rate(today_median: int | None, history: dict[str, int], today: date) -> float | None:
+    """7일 변동률: 오늘 중앙값 vs 7일 이상 지난 기록 중 가장 최근 것. 비교 대상 없으면 None."""
+    if not today_median:
+        return None
+    limit = today - timedelta(days=7)
+    past = [d for d in history if date.fromisoformat(d) <= limit and history[d]]
+    if not past:
+        return None
+    old = history[max(past)]
+    return round((today_median - old) / old, 4)
+
+
+def floor_won(x: float) -> int:
+    return int(math.floor(x))
+
+
+# ---------------------------------------------------------------- 데이터 읽기·검증
+
+@dataclass
+class Sale:
+    model_key: str
+    price: int
+    sold_date: date
+    grade: str
+    source: str   # MANUAL_SEED / USER_TRANSACTION
+
+
+@dataclass
+class Report:
+    input_count: int = 0
+    rejected: list[str] = field(default_factory=list)
+
+
+def load_models(path: Path) -> dict[str, dict]:
+    models = {}
+    with path.open(encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            rp = row.get("release_price", "").strip().replace(",", "")
+            models[row["model_key"].strip()] = {
+                "modelName": row["model_name"].strip(),
+                "storage": row["storage"].strip(),
+                "releasePrice": int(rp) if rp.isdigit() else None,
+            }
+    return models
+
+
+def parse_sale(row: dict, models: dict, source: str, today: date) -> tuple[Sale | None, str | None]:
+    """한 줄 검증. 문제 있으면 (None, 이유)"""
+    key = (row.get("model_key") or "").strip()
+    if key not in models:
+        return None, f"모르는 기종: {key!r}"
+    price_text = str(row.get("price", "")).replace(",", "").replace("원", "").strip()
+    if not price_text.isdigit():
+        return None, f"가격이 숫자가 아님: {row.get('price')!r}"
+    price = int(price_text)
+    if price <= 0 or price > MAX_PRICE:
+        return None, f"가격 범위 밖: {price}"
+    try:
+        sold = date.fromisoformat(str(row.get("sold_date", "")).strip())
+    except ValueError:
+        return None, f"날짜 형식 오류(YYYY-MM-DD): {row.get('sold_date')!r}"
+    if sold > today:
+        return None, f"미래 날짜: {sold}"
+    grade = (row.get("grade") or "").strip().upper()
+    if grade and grade not in GRADE_FACTOR:
+        return None, f"등급은 S/A/B/C: {grade!r}"
+    if not grade:
+        grade = estimate_grade(row.get("memo", ""))
+    return Sale(key, price, sold, grade, source), None
+
+
+def load_seed(path: Path, models: dict, today: date, report: Report) -> list[Sale]:
+    sales, seen = [], set()
+    with path.open(encoding="utf-8-sig") as f:
+        for i, row in enumerate(csv.DictReader(f), start=2):
+            report.input_count += 1
+            sale, err = parse_sale(row, models, "MANUAL_SEED", today)
+            if err:
+                report.rejected.append(f"seed_sales.csv {i}행: {err}")
+                continue
+            dup = (sale.model_key, sale.price, sale.sold_date, sale.grade)
+            if dup in seen:
+                report.rejected.append(f"seed_sales.csv {i}행: 중복")
+                continue
+            seen.add(dup)
+            sales.append(sale)
+    return sales
+
+
+def load_user_sales(db, models: dict, today: date, report: Report) -> list[Sale]:
+    """통계 활용에 동의한 사용자(users/{uid}.statsConsent == true)의 판매완료 기록만.
+    모델명+용량을 models.csv 와 맞춰서 model_key로 바꿈. uid·메모 등은 결과에 남기지 않음."""
+    name_to_key = {(m["modelName"].replace(" ", "").lower(), m["storage"].lower()): k for k, m in models.items()}
+    sales = []
+    for user in db.collection("users").where("statsConsent", "==", True).stream():
+        for doc in user.reference.collection("inventory").stream():
+            d = doc.to_dict()
+            if d.get("sellPrice") is None:
+                continue   # 아직 재고
+            report.input_count += 1
+            key = name_to_key.get((str(d.get("modelName", "")).replace(" ", "").lower(),
+                                   str(d.get("storage", "")).lower()))
+            if key is None:
+                report.rejected.append("사용자 기록: 집계 대상 기종 아님")
+                continue
+            sold_ms = d.get("soldAt") or 0
+            row = {
+                "model_key": key,
+                "price": d.get("sellPrice"),
+                "sold_date": datetime.fromtimestamp(sold_ms / 1000, KST).date().isoformat(),
+                "grade": d.get("grade", ""),
+            }
+            sale, err = parse_sale(row, models, "USER_TRANSACTION", today)
+            if err:
+                report.rejected.append(f"사용자 기록: {err}")
+                continue
+            sales.append(sale)
+    return sales
+
+
+# ---------------------------------------------------------------- 집계
+
+def aggregate_model(sales: list[Sale], window_start: date) -> dict:
+    """한 기종의 최근 판매 기록 → 시세 통계 (A급 기준)"""
+    recent = [s for s in sales if s.sold_date >= window_start]
+    normalized = [to_a_grade(s.price, s.grade) for s in recent]
+    kept, outliers = remove_outliers(normalized)
+    sources = {s.source for s in recent}
+    source = "MIXED" if len(sources) > 1 else (sources.pop() if sources else None)
+
+    result = {"sampleCount": len(kept), "outlierCount": outliers, "source": source,
+              "median": None, "p25": None, "p75": None}
+    if len(kept) >= MIN_SAMPLE:   # 5건 미만은 신뢰도·개인정보 문제로 비공개
+        p25, med, p75 = quartiles(kept)
+        result.update(p25=floor_won(p25), median=floor_won(med), p75=floor_won(p75))
+    return result
+
+
+def run(args) -> int:
+    today = datetime.now(KST).date() if not args.today else date.fromisoformat(args.today)
+    window_start = today - timedelta(days=args.window_days)
+    report = Report()
+    models = load_models(ROOT / "models.csv")
+    sales = load_seed(ROOT / "seed_sales.csv", models, today, report)
+
+    db = None
+    if args.upload or args.with_users:
+        import firebase_admin
+        from firebase_admin import firestore
+        firebase_admin.initialize_app()   # GOOGLE_APPLICATION_CREDENTIALS 의 서비스 계정 키 사용
+        db = firestore.client()
+    if args.with_users:
+        sales += load_user_sales(db, models, today, report)
+
+    results = {}
+    for key, info in models.items():
+        stats = aggregate_model([s for s in sales if s.model_key == key], window_start)
+        history = {}
+        if db is not None:
+            for h in db.collection("prices").document(key).collection("history").stream():
+                history[h.id] = (h.to_dict() or {}).get("median")
+        stats["change7d"] = change_rate(stats["median"], history, today)
+        rp = info["releasePrice"]
+        stats["residualRate"] = round(stats["median"] / rp, 4) if rp and stats["median"] else None
+        results[key] = {**info, **stats}
+
+    print_table(results, report, today)
+
+    if args.upload:
+        upload(db, results, report, today)
+    else:
+        out = ROOT / "out_prices.json"
+        out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"\n(미리보기 모드) 결과를 {out.name} 에 저장했어. Firestore에 올리려면 --upload")
+    return 0
+
+
+def upload(db, results: dict, report: Report, today: date):
+    from firebase_admin import firestore
+    now = datetime.now(KST)
+    batch = db.batch()
+    for key, r in results.items():
+        doc = db.collection("prices").document(key)
+        batch.set(doc, {**r, "updatedAt": now, "aggregationVersion": AGGREGATION_VERSION})
+        if r["median"] is not None:
+            batch.set(doc.collection("history").document(today.isoformat()),
+                      {k: r[k] for k in ("median", "p25", "p75", "sampleCount")})
+    batch.set(db.collection("pipelineRuns").document(now.strftime("%Y-%m-%dT%H:%M:%S")), {
+        "status": "SUCCESS",
+        "executedAt": now,
+        "inputCount": report.input_count,
+        "rejectedCount": len(report.rejected),
+        "outlierCount": sum(r["outlierCount"] for r in results.values()),
+        "updatedModels": sum(1 for r in results.values() if r["median"] is not None),
+        "aggregationVersion": AGGREGATION_VERSION,
+    })
+    batch.commit()
+    print("Firestore 저장 완료")
+
+
+def print_table(results: dict, report: Report, today: date):
+    print(f"[{today}] 입력 {report.input_count}건, 거부 {len(report.rejected)}건")
+    for msg in report.rejected:
+        print("  - " + msg)
+    print(f"{'기종':<22}{'건수':>4}{'이상치':>6}{'P25':>10}{'중앙값':>10}{'P75':>10}{'7일':>8}")
+    for r in results.values():
+        fmt = lambda v: f"{v:,}" if v is not None else "-"
+        ch = f"{r['change7d']*100:+.1f}%" if r["change7d"] is not None else "-"
+        name = f"{r['modelName']} {r['storage']}"
+        print(f"{name:<22}{r['sampleCount']:>4}{r['outlierCount']:>6}"
+              f"{fmt(r['p25']):>10}{fmt(r['median']):>10}{fmt(r['p75']):>10}{ch:>8}")
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="폰선생 시세 집계")
+    p.add_argument("--upload", action="store_true", help="Firestore에 저장")
+    p.add_argument("--with-users", action="store_true", help="동의한 사용자 판매 기록 포함")
+    p.add_argument("--window-days", type=int, default=90, help="최근 며칠 판매만 쓸지 (기본 90)")
+    p.add_argument("--today", help="기준 날짜 YYYY-MM-DD (테스트용)")
+    return run(p.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
