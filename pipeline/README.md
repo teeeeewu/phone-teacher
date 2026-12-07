@@ -26,7 +26,7 @@ iphone-6s_32gb,60000,2026-11-29,,배터리 교체함
 ```
 python aggregate.py                 # 미리보기 (Firestore 안 건드림, out_prices.json 생성)
 python aggregate.py --upload        # Firestore에 저장
-python -m unittest -v test_aggregate.py   # 테스트 32개
+python -m unittest -v test_aggregate.py   # 테스트 34개
 ```
 `--upload`는 Firebase 서비스 계정 키가 필요:
 `GOOGLE_APPLICATION_CREDENTIALS=키파일경로` (키 파일은 절대 git에 올리지 말 것)
@@ -41,7 +41,7 @@ python -m unittest -v test_aggregate.py   # 테스트 32개
 |---|---|---|
 | 중앙값 사용 | - | 극단값 몇 개로 평균 끌어내리기 |
 | IQR 이상치 제거 | 1.5·IQR | 혼자 튀는 사기가·오타 |
-| 1인당 반영 상한 | 기종당 최근 3건 | 한 명이 가짜 기록 대량 등록 |
+| 1인당 비율 상한 | 그 기종 데이터의 30% (최소 3건은 인정) | 한 명이 가짜 기록 대량 등록. 많이 파는 진짜 리셀러는 다 반영 |
 | 초기 기준값 범위 | 운영자 데이터 중앙값 ±30% | 서비스 초기에 첫 시세부터 조작 |
 | 사용자 데이터 전환 | 서로 다른 판매자 10명 이상 | 초기 데이터에 영원히 묶이는 문제 |
 | 최소 판매자 수 | 3명 (초기 데이터 없을 때) | 소수 계정으로 시세 만들기 |

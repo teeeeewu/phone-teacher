@@ -2,7 +2,7 @@
 실행: python -m unittest -v test_aggregate.py
 """
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 from aggregate import (Sale, aggregate_model, change_rate, estimate_grade, parse_sale,
                        quartiles, remove_outliers, to_a_grade)
@@ -88,17 +88,27 @@ W = date(2026, 9, 1)
 class DefenseTest(unittest.TestCase):
     """데이터 오염(조작) 방어"""
 
-    def test_한_명이_대량_등록해도_3건만_반영(self):
-        attacker = [user(400_000, "x", date(2026, 12, d)) for d in range(1, 11)]
+    def test_한_명이_대량_등록하면_30퍼센트까지만(self):
+        attacker = [user(400_000, "x", date(2026, 11, 1) + timedelta(days=i)) for i in range(30)]
         r = aggregate_model(SEED10 + attacker, W)
-        self.assertEqual(r["cappedCount"], 7)
+        self.assertEqual(r["cappedCount"], 26)   # 허용 = 10 × 0.3/0.7 = 4건 → 4/14 = 29%
+
+    def test_많이_파는_진짜_리셀러는_다_반영(self):
+        others = [user(400_000, f"u{i}", date(2026, 11, 1) + timedelta(days=i % 30)) for i in range(60)]
+        big = [user(400_000, "big", date(2026, 11, 1) + timedelta(days=i)) for i in range(20)]
+        r = aggregate_model(others + big, W)
+        self.assertEqual(r["cappedCount"], 0)   # 20 / 80 = 25% → 상한 안 걸림
+
+    def test_시장이_작아도_3건은_인정(self):
+        r = aggregate_model([user(400_000, "a", date(2026, 12, d)) for d in range(1, 6)], W)
+        self.assertEqual(r["cappedCount"], 2)
 
     def test_가짜_헐값_공격에도_시세_유지(self):
         attacker = [user(5_000, "x", date(2026, 12, d)) for d in range(1, 6)]
         r = aggregate_model(SEED10 + attacker, W)
         self.assertEqual(r["median"], 400_000)
-        self.assertEqual(r["cappedCount"], 2)      # 5건 중 3건만 남고
-        self.assertEqual(r["outOfBandCount"], 3)   # 그 3건도 기준값 ±30% 밖이라 제외
+        self.assertEqual(r["cappedCount"], 1)      # 5건 중 4건만 남고
+        self.assertEqual(r["outOfBandCount"], 4)   # 그 4건도 기준값 ±30% 밖이라 제외
 
     def test_기준값_범위_안의_사용자_기록은_섞임(self):
         varied = [sale(p) for p in (380_000, 390_000, 400_000, 410_000, 420_000) * 2]   # 실제처럼 흩어진 가격

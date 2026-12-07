@@ -33,11 +33,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-AGGREGATION_VERSION = 2   # 2: 데이터 오염 방어 규칙 추가
+AGGREGATION_VERSION = 3   # 2: 데이터 오염 방어 규칙 / 3: 1인 상한을 건수→비율(30%)로
 MIN_SAMPLE = 5          # 앱 MarketRules.MIN_SOLD_COUNT 와 같은 값
 
 # ---- 데이터 오염(조작) 방어 규칙
-PER_SELLER_CAP = 3        # 한 판매자의 기록은 기종당 최근 3건까지만 반영 (대량 가짜 등록 방지)
+MAX_SELLER_SHARE = 0.30   # 한 판매자는 그 기종 데이터의 30%까지만 차지 (대량 가짜 등록 방지)
+MIN_SELLER_QUOTA = 3      # 시장이 작아도 한 판매자 기록은 최소 3건까지는 인정
 MIN_SELLERS = 3           # 사용자 데이터만으로 시세를 낼 때 서로 다른 판매자 최소 수
 SEED_BAND = 0.30          # 초기 단계: 운영자 기준값 ±30% 밖의 사용자 기록은 제외 (첫 시세 조작 방지)
 USER_TAKEOVER_SELLERS = 10  # 판매자 10명 이상이면 사용자 데이터가 기준이 됨 (초기 데이터 은퇴)
@@ -218,14 +219,24 @@ def load_user_sales(db, models: dict, today: date, report: Report) -> list[Sale]
 
 # ---------------------------------------------------------------- 집계
 
-def cap_per_seller(sales: list[Sale]) -> tuple[list[Sale], int]:
-    """판매자마다 최근 PER_SELLER_CAP 건만 남김. (남긴 것, 잘린 건수)"""
+def cap_per_seller(sales: list[Sale], base_count: int = 0) -> tuple[list[Sale], int]:
+    """한 판매자가 전체의 MAX_SELLER_SHARE 를 넘지 않게 최근 기록부터 남김. (남긴 것, 잘린 건수)
+
+    판매자별 허용 건수 = max(3, 다른 기록 수 × 0.3 / 0.7)
+      → 남긴 뒤 그 판매자 비중이 30% 이하가 됨
+    base_count: 같이 집계되는 초기 데이터 건수 (다른 기록으로 셈)
+    예) 리셀러가 6s 20대, 다른 기록 60건 → 허용 25건 → 20건 전부 반영
+        공격자가 30건, 다른 기록 10건   → 허용 4건  → 4/14 = 29%
+    """
     by_seller: dict[str, list[Sale]] = {}
     for s in sales:
         by_seller.setdefault(s.seller, []).append(s)
+    total = len(sales) + base_count
     kept = []
     for group in by_seller.values():
-        kept += sorted(group, key=lambda x: x.sold_date, reverse=True)[:PER_SELLER_CAP]
+        others = total - len(group)
+        quota = max(MIN_SELLER_QUOTA, int(others * MAX_SELLER_SHARE / (1 - MAX_SELLER_SHARE)))
+        kept += sorted(group, key=lambda x: x.sold_date, reverse=True)[:quota]
     return kept, len(sales) - len(kept)
 
 
@@ -238,7 +249,9 @@ def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | No
     """
     recent = [s for s in sales if s.sold_date >= window_start]
     seed = [s for s in recent if s.source == "MANUAL_SEED"]
-    users, capped = cap_per_seller([s for s in recent if s.source == "USER_TRANSACTION"])
+    raw_users = [s for s in recent if s.source == "USER_TRANSACTION"]
+    takeover = len({s.seller for s in raw_users}) >= USER_TAKEOVER_SELLERS
+    users, capped = cap_per_seller(raw_users, 0 if takeover else len(seed))
     user_sellers = {s.seller for s in users}
 
     out_of_band = 0
