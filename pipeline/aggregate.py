@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-AGGREGATION_VERSION = 4   # 2: 오염 방어 / 3: 1인 비율 상한 / 4: 출고가 대비 범위 검사
+AGGREGATION_VERSION = 5   # 2: 오염 방어 / 3: 1인 비율 상한 / 4: 출고가 범위 / 5: 파손·불명 제외, 급변 2일 확인, 전환 조건 보강
 MIN_SAMPLE = 5          # 앱 MarketRules.MIN_SOLD_COUNT 와 같은 값
 
 # ---- 데이터 오염(조작) 방어 규칙
@@ -43,6 +43,7 @@ MIN_SELLERS = 5           # 사용자 데이터만으로 시세를 낼 때 서�
 SEED_BAND = 0.30          # 초기 단계: 운영자 기준값 ±30% 밖의 사용자 기록은 제외 (첫 시세 조작 방지)
 USER_TAKEOVER_SELLERS = 10  # 판매자 10명 이상이면 사용자 데이터가 기준이 됨 (초기 데이터 은퇴)
 MAX_DAILY_JUMP = 0.30     # 직전 시세보다 30% 넘게 바뀌면 반영 보류 (급조작 방지)
+CONFIRM_BAND = 0.10       # 보류된 값과 다음 날 값이 10% 이내면 진짜 시장 변동으로 보고 반영 (폭락 시 영원히 막히는 것 방지)
 RELEASE_MIN_RATIO = 0.02  # 출고가의 2% 미만 → 오타·부품·케이스만 판 글 (구형 C급 2~3만원은 통과)
 RELEASE_MAX_RATIO = 1.50  # 출고가의 150% 초과 → 0 하나 더 친 오타
 MAX_PRICE = 100_000_000 # 앱 PriceInput.MAX_PRICE 와 같은 값
@@ -50,14 +51,18 @@ KST = timezone(timedelta(hours=9))
 
 # 앱 domain/Grade.kt 와 같은 값 (바꾸면 둘 다 바꿀 것)
 GRADE_FACTOR = {"S": 1.05, "A": 1.00, "B": 0.90, "C": 0.80}
-GRADE_ORDER = ["S", "A", "B", "C"]   # 뒤로 갈수록 나쁨
+GRADE_ORDER = ["S", "A", "B", "C", "X"]   # 뒤로 갈수록 나쁨
+# X = 고장·파손·부품용. 수리비가 가격을 좌우해서 상태계수로 A급 환산하면 시세가 오염됨 → 집계 제외
+# ? = 등급 불명 (등급 칸도 비고 메모에도 단서 없음) → A급으로 가정하면 싼 B/C급이 A급 시세를 끌어내림 → 집계 제외
+EXCLUDED_GRADES = {"X": "고장·파손폰은 시세에서 제외", "?": "등급을 알 수 없어서 시세에서 제외"}
 
 # 판매글 메모에서 상태를 추정하는 키워드 (동의어 묶음)
 GRADE_KEYWORDS = {
     "S": ["미개봉", "새제품", "새폰", "미사용", "s급"],
     "A": ["a급", "깨끗", "기스없", "기스 없", "흠집없", "흠집 없", "외관 깨끗"],
     "B": ["b급", "생활기스", "생활 기스", "잔기스", "찍힘", "모서리", "잔상 약", "배터리 효율 8"],
-    "C": ["c급", "파손", "깨짐", "깨진", "금감", "액정 깨", "번인", "잔상 심", "부품용", "고장"],
+    "C": ["c급", "사용감 많", "기스 많", "찍힘 많", "도색 벗", "까짐"],
+    "X": ["파손", "깨짐", "깨진", "금감", "액정 깨", "번인", "잔상 심", "부품용", "고장", "침수", "불량"],
 }
 
 ROOT = Path(__file__).resolve().parent
@@ -66,10 +71,10 @@ ROOT = Path(__file__).resolve().parent
 # ---------------------------------------------------------------- 순수 계산 함수 (테스트 대상)
 
 def estimate_grade(memo: str) -> str:
-    """메모에서 등급 추정. 여러 등급 단서가 있으면 나쁜 쪽, 단서가 없으면 A."""
+    """메모에서 등급 추정. 여러 단서가 있으면 나쁜 쪽, 단서가 없으면 '?'(불명 → 집계 제외)."""
     text = (memo or "").lower()
     found = [g for g in GRADE_ORDER if any(k in text for k in GRADE_KEYWORDS[g])]
-    return max(found, key=GRADE_ORDER.index) if found else "A"
+    return max(found, key=GRADE_ORDER.index) if found else "?"
 
 
 def to_a_grade(price: int, grade: str) -> float:
@@ -167,10 +172,12 @@ def parse_sale(row: dict, models: dict, source: str, today: date) -> tuple[Sale 
     if sold > today:
         return None, f"미래 날짜: {sold}"
     grade = (row.get("grade") or "").strip().upper()
-    if grade and grade not in GRADE_FACTOR:
-        return None, f"등급은 S/A/B/C: {grade!r}"
+    if grade and grade not in GRADE_FACTOR and grade != "X":
+        return None, f"등급은 S/A/B/C/X: {grade!r}"
     if not grade:
         grade = estimate_grade(row.get("memo", ""))
+    if grade in EXCLUDED_GRADES:
+        return None, EXCLUDED_GRADES[grade]
     return Sale(key, price, sold, grade, source), None
 
 
@@ -247,7 +254,8 @@ def cap_per_seller(sales: list[Sale], base_count: int = 0) -> tuple[list[Sale], 
     return kept, len(sales) - len(kept)
 
 
-def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | None = None) -> dict:
+def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | None = None,
+                    pending_median: int | None = None) -> dict:
     """한 기종의 최근 판매 기록 → 시세 통계 (A급 기준)
 
     단계(phase)
@@ -257,12 +265,14 @@ def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | No
     recent = [s for s in sales if s.sold_date >= window_start]
     seed = [s for s in recent if s.source == "MANUAL_SEED"]
     raw_users = [s for s in recent if s.source == "USER_TRANSACTION"]
-    takeover = len({s.seller for s in raw_users}) >= USER_TAKEOVER_SELLERS
+    # 전환 조건: 판매자 10명 이상 + 사용자 기록 수가 초기 데이터 수 이상
+    # (판매자 10명이 1건씩만 올린 순간 초기 데이터 15건이 빠져서 표본이 급감·출렁이는 것 방지)
+    takeover = (len({s.seller for s in raw_users}) >= USER_TAKEOVER_SELLERS
+                and len(raw_users) >= len(seed))
     users, capped = cap_per_seller(raw_users, 0 if takeover else len(seed))
-    user_sellers = {s.seller for s in users}
 
     out_of_band = 0
-    if len(user_sellers) >= USER_TAKEOVER_SELLERS:
+    if takeover:
         phase, pool = "USER", users
     else:
         phase = "SEED"
@@ -284,7 +294,8 @@ def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | No
 
     result = {"sampleCount": len(kept), "sellerCount": len(sellers), "outlierCount": outliers,
               "cappedCount": capped, "outOfBandCount": out_of_band, "phase": phase,
-              "source": source, "held": False, "median": None, "p25": None, "p75": None}
+              "source": source, "held": False, "pendingMedian": None, "confirmedJump": False,
+              "median": None, "p25": None, "p75": None}
 
     trusted_seed = any(s.source == "MANUAL_SEED" for s in pool)
     enough_sellers = trusted_seed or len(sellers) >= MIN_SELLERS
@@ -293,8 +304,12 @@ def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | No
 
     p25, med, p75 = (floor_won(v) for v in quartiles(kept))
     if prev_median and abs(med - prev_median) / prev_median > MAX_DAILY_JUMP:
-        result["held"] = True   # 급변 → 이번엔 반영 안 함 (업로드 시 이전 값 유지)
-        return result
+        confirmed = pending_median and abs(med - pending_median) / pending_median <= CONFIRM_BAND
+        if not confirmed:
+            # 첫날: 보류하고 후보값 기억. 다음 집계에서도 비슷하면 반영 (하루짜리 조작은 여기서 걸림)
+            result.update(held=True, pendingMedian=med)
+            return result
+        result["confirmedJump"] = True   # 이틀 연속 같은 수준 → 신제품 출시·지원금 대란 같은 진짜 변동
     result.update(p25=p25, median=med, p75=p75)
     return result
 
@@ -323,10 +338,13 @@ def run(args) -> int:
                 if h.id < today.isoformat():
                     history[h.id] = (h.to_dict() or {}).get("median")
             prev = (db.collection("prices").document(key).get().to_dict() or {})
-        stats = aggregate_model([s for s in sales if s.model_key == key], window_start, prev.get("median"))
+        stats = aggregate_model([s for s in sales if s.model_key == key], window_start,
+                                prev.get("median"), prev.get("pendingMedian"))
         if stats["held"]:   # 급변 보류: 앱에는 직전 시세를 계속 보여줌
             stats.update({k: prev.get(k) for k in ("median", "p25", "p75")})
-            report.rejected.append(f"{info['modelName']}: 직전 대비 {int(MAX_DAILY_JUMP*100)}% 넘게 변해서 반영 보류")
+            report.rejected.append(f"{info['modelName']}: 직전 대비 {int(MAX_DAILY_JUMP*100)}% 넘게 변해서 반영 보류 (내일도 비슷하면 반영)")
+        elif stats["confirmedJump"]:
+            report.rejected.append(f"{info['modelName']}: 이틀 연속 큰 변동 확인 → 새 시세 반영")
         stats["change7d"] = change_rate(stats["median"], history, today)
         rp = info["releasePrice"]
         stats["residualRate"] = round(stats["median"] / rp, 4) if rp and stats["median"] else None

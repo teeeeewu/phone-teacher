@@ -8,7 +8,7 @@
 | model_key | `galaxy-s23_256gb` | `models.csv` 첫 칸에 있는 값 그대로 |
 | price | `430000` | 판매가 (쉼표 있어도 됨) |
 | sold_date | `2026-12-01` | 판매일 (YYYY-MM-DD). 정확히 모르면 대략 |
-| grade | `A` | S/A/B/C. 모르면 **비워두기** → memo로 자동 추정 |
+| grade | `A` | S/A/B/C, 고장·파손·부품용은 X. 모르면 **비워두기** → memo로 자동 추정 (단서 없으면 집계 제외) |
 | memo | `생활기스 조금` | 판매글의 상태 설명 한 줄 (선택) |
 
 예시:
@@ -28,13 +28,13 @@ iphone-6s_32gb,60000,2026-11-29,,배터리 교체함
 ```
 python aggregate.py                 # 미리보기 (Firestore 안 건드림, out_prices.json 생성)
 python aggregate.py --upload        # Firestore에 저장
-python -m unittest -v test_aggregate.py   # 테스트 38개
+python -m unittest -v test_aggregate.py   # 테스트 46개
 ```
 `--upload`는 Firebase 서비스 계정 키가 필요:
 `GOOGLE_APPLICATION_CREDENTIALS=키파일경로` (키 파일은 절대 git에 올리지 말 것)
 
 ## 처리 순서
-검증(기종·가격·날짜·등급) → 중복 제거 → 등급 추정(메모 키워드, 여러 개면 나쁜 쪽, 없으면 A)
+검증(기종·가격·날짜·등급·출고가 2~150%) → 중복 제거 → 등급 추정(메모 키워드, 여러 개면 나쁜 쪽) → **고장·파손(X)과 등급 불명은 제외**
 → A급 환산(가격 ÷ 상태계수) → 최근 90일만 → IQR 이상치 제거(4건 이상일 때)
 → P25/중앙값/P75 (엑셀 QUARTILE.INC 방식) → 5건 미만 비공개 → 7일 변동률(history 비교) → 출고가 대비 잔존율
 
@@ -42,20 +42,21 @@ python -m unittest -v test_aggregate.py   # 테스트 38개
 | 규칙 | 값 | 막는 공격 |
 |---|---|---|
 | 출고가 대비 범위 | 출고가의 2~150% | 오타(0 하나 더), 케이스·부품만 판 글. 데이터 1건이어도 바로 걸러냄 |
+| 고장·파손·등급 불명 제외 | X급, 단서 없는 기록 | 수리비 좌우되는 폰을 A급으로 환산해서 시세 오염 / 싼 B·C급이 A급으로 섞임 |
 | 중앙값 사용 | - | 극단값 몇 개로 평균 끌어내리기 |
 | IQR 이상치 제거 | 1.5·IQR | 혼자 튀는 사기가·오타 |
 | 1인당 비율 상한 | 그 기종 데이터의 30% (최소 3건은 인정) | 한 명이 가짜 기록 대량 등록. 많이 파는 진짜 리셀러는 다 반영 |
 | 초기 기준값 범위 | 운영자 데이터 중앙값 ±30% | 서비스 초기에 첫 시세부터 조작 |
-| 사용자 데이터 전환 | 서로 다른 판매자 10명 이상 | 초기 데이터에 영원히 묶이는 문제 |
+| 사용자 데이터 전환 | 판매자 10명 이상 **+ 사용자 기록 수 ≥ 초기 데이터 수** | 초기 데이터에 묶이는 문제 / 전환 순간 표본 급감 |
 | 최소 판매자 수 | 5명 (초기 데이터 없을 때) | 소수 계정으로 시세 만들기 |
-| 급변 보류 | 직전 대비 ±30% 초과 | 하루 만에 시세 뒤집기 |
+| 급변 보류 | 직전 대비 ±30% 초과면 보류, **다음 집계에서도 ±10% 안의 비슷한 값이면 반영** | 하루 만에 시세 뒤집기 (진짜 폭락은 이틀 뒤 반영돼서 막히지 않음) |
 | 최소 표본 | 5건 | 데이터 부족 시 신뢰도·개인정보 |
 
 판매자 구분은 uid의 SHA-256 해시 앞 12자리로만 하고 결과에는 저장하지 않음.
 
 ## 저장 구조
 - `prices/{model_key}`: modelName, storage, releasePrice, median, p25, p75, sampleCount, outlierCount,
-  sellerCount, cappedCount, outOfBandCount, phase(SEED/USER), held,
+  sellerCount, cappedCount, outOfBandCount, phase(SEED/USER), held, pendingMedian, confirmedJump,
   change7d, residualRate, source(MANUAL_SEED/USER_TRANSACTION/MIXED), updatedAt, aggregationVersion
 - `prices/{model_key}/history/{YYYY-MM-DD}`: median, p25, p75, sampleCount
 - `pipelineRuns/{실행시각}`: status, inputCount, rejectedCount, outlierCount, cappedCount, outOfBandCount, heldModels, updatedModels, aggregationVersion

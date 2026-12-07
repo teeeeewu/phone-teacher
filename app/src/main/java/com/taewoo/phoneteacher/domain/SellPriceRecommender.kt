@@ -5,7 +5,7 @@ import java.math.RoundingMode
 enum class SellStrategy(val displayName: String) {
     QUICK("빠른 판매"),   // 판매완료 하위 25% 가격 (P25)
     FAIR("적정가"),       // 판매완료 중앙값
-    MAX("최대 이익")      // 판매완료 상위 25% 가격 (P75)
+    MAX("높게 받기")      // 판매완료 상위 25% 가격 (P75). 이익 "보장" 아님 → 판매까지 오래 걸릴 수 있음
 }
 
 data class SellOption(

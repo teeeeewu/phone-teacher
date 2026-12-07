@@ -17,8 +17,14 @@ def sale(price, grade="A", d=date(2026, 12, 1)):
 
 
 class GradeTest(unittest.TestCase):
-    def test_단서_없으면_A(self):
-        self.assertEqual(estimate_grade("배터리 92%"), "A")
+    def test_단서_없으면_등급불명(self):
+        self.assertEqual(estimate_grade("배터리 92%"), "?")
+
+    def test_사용감_많음은_C(self):
+        self.assertEqual(estimate_grade("사용감 많아요"), "C")
+
+    def test_액정_깨짐은_파손(self):
+        self.assertEqual(estimate_grade("액정 깨짐"), "X")
 
     def test_미개봉은_S(self):
         self.assertEqual(estimate_grade("미개봉 새제품"), "S")
@@ -27,7 +33,8 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(estimate_grade("생활기스 조금 있어요"), "B")
 
     def test_여러_단서면_나쁜_쪽(self):
-        self.assertEqual(estimate_grade("외관 깨끗한데 액정 깨짐"), "C")
+        self.assertEqual(estimate_grade("외관 깨끗한데 생활기스"), "B")
+        self.assertEqual(estimate_grade("외관 깨끗한데 액정 깨짐"), "X")
 
     def test_대소문자_무시(self):
         self.assertEqual(estimate_grade("B급 입니다"), "B")
@@ -117,6 +124,12 @@ class DefenseTest(unittest.TestCase):
         self.assertEqual(r["source"], "MIXED")
         self.assertEqual(r["sampleCount"], 11)
 
+    def test_판매자_10명이어도_건수가_초기데이터보다_적으면_전환_안함(self):
+        users = [user(400_000, f"u{i}") for i in range(10)]        # 10명 × 1건 = 10건
+        seed15 = [sale(400_000)] * 15                               # 초기 데이터 15건
+        r = aggregate_model(seed15 + users, W)
+        self.assertEqual(r["phase"], "SEED")
+
     def test_판매자_10명_넘으면_사용자_데이터가_기준(self):
         users = [user(300_000, f"u{i}") for i in range(10)]   # 시장이 실제로 30만으로 내려감
         r = aggregate_model(SEED10 + users, W)
@@ -137,6 +150,18 @@ class DefenseTest(unittest.TestCase):
         r = aggregate_model(SEED10, W, prev_median=300_000)   # 30만 → 40만 (+33%)
         self.assertTrue(r["held"])
         self.assertIsNone(r["median"])
+
+    def test_보류_다음날도_비슷하면_반영(self):
+        # 신제품 출시로 진짜 폭락: 어제 보류하며 기억한 값(39만)과 오늘 값(40만)이 10% 이내
+        r = aggregate_model(SEED10, W, prev_median=300_000, pending_median=390_000)
+        self.assertFalse(r["held"])
+        self.assertTrue(r["confirmedJump"])
+        self.assertEqual(r["median"], 400_000)
+
+    def test_보류_다음날_딴값이면_계속_보류(self):
+        r = aggregate_model(SEED10, W, prev_median=300_000, pending_median=600_000)
+        self.assertTrue(r["held"])
+        self.assertEqual(r["pendingMedian"], 400_000)   # 새 후보로 교체
 
     def test_30퍼센트_이내_변화는_반영(self):
         r = aggregate_model(SEED10, W, prev_median=380_000)
@@ -161,7 +186,7 @@ class ChangeRateTest(unittest.TestCase):
 
 class ParseTest(unittest.TestCase):
     def ok(self, **kw):
-        row = {"model_key": "galaxy-s23_256gb", "price": "430,000", "sold_date": "2026-12-01", "grade": "", "memo": ""}
+        row = {"model_key": "galaxy-s23_256gb", "price": "430,000", "sold_date": "2026-12-01", "grade": "A", "memo": ""}
         row.update(kw)
         return parse_sale(row, MODELS, "MANUAL_SEED", TODAY)
 
@@ -169,7 +194,7 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(self.ok()[0].price, 430_000)
 
     def test_등급_비면_메모로_추정(self):
-        self.assertEqual(self.ok(memo="찍힘 있음")[0].grade, "B")
+        self.assertEqual(self.ok(grade="", memo="찍힘 있음")[0].grade, "B")
 
     def test_모르는_기종_거부(self):
         self.assertIsNone(self.ok(model_key="iphone-99")[0])
@@ -194,6 +219,19 @@ class ParseTest(unittest.TestCase):
 
     def test_출고가_모르는_기종은_검사_안함(self):
         self.assertIsNotNone(self.ok(model_key="iphone-5s_32gb", price="15000")[0])
+
+    def test_파손폰은_시세에서_제외(self):
+        sale_, err = self.ok(grade="", memo="액정 깨짐 부품용")
+        self.assertIsNone(sale_)
+        self.assertIn("파손", err)
+
+    def test_등급칸_X도_제외(self):
+        self.assertIsNone(self.ok(grade="X")[0])
+
+    def test_등급_불명은_시세에서_제외(self):
+        sale_, err = self.ok(grade="", memo="")
+        self.assertIsNone(sale_)
+        self.assertIn("등급", err)
 
     def test_이상한_등급_거부(self):
         self.assertIsNone(self.ok(grade="Z")[0])
