@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import csv
 import json
 import math
@@ -32,8 +33,15 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-AGGREGATION_VERSION = 1
+AGGREGATION_VERSION = 2   # 2: 데이터 오염 방어 규칙 추가
 MIN_SAMPLE = 5          # 앱 MarketRules.MIN_SOLD_COUNT 와 같은 값
+
+# ---- 데이터 오염(조작) 방어 규칙
+PER_SELLER_CAP = 3        # 한 판매자의 기록은 기종당 최근 3건까지만 반영 (대량 가짜 등록 방지)
+MIN_SELLERS = 3           # 사용자 데이터만으로 시세를 낼 때 서로 다른 판매자 최소 수
+SEED_BAND = 0.30          # 초기 단계: 운영자 기준값 ±30% 밖의 사용자 기록은 제외 (첫 시세 조작 방지)
+USER_TAKEOVER_SELLERS = 10  # 판매자 10명 이상이면 사용자 데이터가 기준이 됨 (초기 데이터 은퇴)
+MAX_DAILY_JUMP = 0.30     # 직전 시세보다 30% 넘게 바뀌면 반영 보류 (급조작 방지)
 MAX_PRICE = 100_000_000 # 앱 PriceInput.MAX_PRICE 와 같은 값
 KST = timezone(timedelta(hours=9))
 
@@ -111,6 +119,7 @@ class Sale:
     sold_date: date
     grade: str
     source: str   # MANUAL_SEED / USER_TRANSACTION
+    seller: str = "operator"   # 판매자 구분용 익명 ID (uid 해시). 결과에는 저장 안 함
 
 
 @dataclass
@@ -202,25 +211,71 @@ def load_user_sales(db, models: dict, today: date, report: Report) -> list[Sale]
             if err:
                 report.rejected.append(f"사용자 기록: {err}")
                 continue
+            sale.seller = hashlib.sha256(user.id.encode()).hexdigest()[:12]   # uid 그대로 쓰지 않음
             sales.append(sale)
     return sales
 
 
 # ---------------------------------------------------------------- 집계
 
-def aggregate_model(sales: list[Sale], window_start: date) -> dict:
-    """한 기종의 최근 판매 기록 → 시세 통계 (A급 기준)"""
-    recent = [s for s in sales if s.sold_date >= window_start]
-    normalized = [to_a_grade(s.price, s.grade) for s in recent]
-    kept, outliers = remove_outliers(normalized)
-    sources = {s.source for s in recent}
-    source = "MIXED" if len(sources) > 1 else (sources.pop() if sources else None)
+def cap_per_seller(sales: list[Sale]) -> tuple[list[Sale], int]:
+    """판매자마다 최근 PER_SELLER_CAP 건만 남김. (남긴 것, 잘린 건수)"""
+    by_seller: dict[str, list[Sale]] = {}
+    for s in sales:
+        by_seller.setdefault(s.seller, []).append(s)
+    kept = []
+    for group in by_seller.values():
+        kept += sorted(group, key=lambda x: x.sold_date, reverse=True)[:PER_SELLER_CAP]
+    return kept, len(sales) - len(kept)
 
-    result = {"sampleCount": len(kept), "outlierCount": outliers, "source": source,
-              "median": None, "p25": None, "p75": None}
-    if len(kept) >= MIN_SAMPLE:   # 5건 미만은 신뢰도·개인정보 문제로 비공개
-        p25, med, p75 = quartiles(kept)
-        result.update(p25=floor_won(p25), median=floor_won(med), p75=floor_won(p75))
+
+def aggregate_model(sales: list[Sale], window_start: date, prev_median: int | None = None) -> dict:
+    """한 기종의 최근 판매 기록 → 시세 통계 (A급 기준)
+
+    단계(phase)
+      SEED : 사용자 판매자 < 10명. 운영자 기준값(초기 데이터 중앙값) ±30% 안의 사용자 기록만 섞음
+      USER : 사용자 판매자 ≥ 10명. 사용자 기록만 사용 (초기 데이터 은퇴)
+    """
+    recent = [s for s in sales if s.sold_date >= window_start]
+    seed = [s for s in recent if s.source == "MANUAL_SEED"]
+    users, capped = cap_per_seller([s for s in recent if s.source == "USER_TRANSACTION"])
+    user_sellers = {s.seller for s in users}
+
+    out_of_band = 0
+    if len(user_sellers) >= USER_TAKEOVER_SELLERS:
+        phase, pool = "USER", users
+    else:
+        phase = "SEED"
+        seed_values = [to_a_grade(s.price, s.grade) for s in seed]
+        baseline = statistics.median(seed_values) if len(seed_values) >= MIN_SAMPLE else None
+        if baseline:
+            low, high = baseline * (1 - SEED_BAND), baseline * (1 + SEED_BAND)
+            in_band = [s for s in users if low <= to_a_grade(s.price, s.grade) <= high]
+            out_of_band = len(users) - len(in_band)
+            pool = seed + in_band
+        else:
+            pool = seed + users   # 기준값이 없으면 판매자 수 조건으로 막음 (아래)
+
+    normalized = [to_a_grade(s.price, s.grade) for s in pool]
+    kept, outliers = remove_outliers(normalized)
+    sellers = {s.seller for s in pool}
+    sources = {s.source for s in pool}
+    source = "MIXED" if len(sources) > 1 else (next(iter(sources)) if sources else None)
+
+    result = {"sampleCount": len(kept), "sellerCount": len(sellers), "outlierCount": outliers,
+              "cappedCount": capped, "outOfBandCount": out_of_band, "phase": phase,
+              "source": source, "held": False, "median": None, "p25": None, "p75": None}
+
+    trusted_seed = any(s.source == "MANUAL_SEED" for s in pool)
+    enough_sellers = trusted_seed or len(sellers) >= MIN_SELLERS
+    if len(kept) < MIN_SAMPLE or not enough_sellers:
+        return result   # 표본·판매자 부족 → 비공개
+
+    p25, med, p75 = (floor_won(v) for v in quartiles(kept))
+    if prev_median and abs(med - prev_median) / prev_median > MAX_DAILY_JUMP:
+        result["held"] = True   # 급변 → 이번엔 반영 안 함 (업로드 시 이전 값 유지)
+        return result
+    result.update(p25=p25, median=med, p75=p75)
     return result
 
 
@@ -242,11 +297,16 @@ def run(args) -> int:
 
     results = {}
     for key, info in models.items():
-        stats = aggregate_model([s for s in sales if s.model_key == key], window_start)
-        history = {}
+        history, prev = {}, {}
         if db is not None:
             for h in db.collection("prices").document(key).collection("history").stream():
-                history[h.id] = (h.to_dict() or {}).get("median")
+                if h.id < today.isoformat():
+                    history[h.id] = (h.to_dict() or {}).get("median")
+            prev = (db.collection("prices").document(key).get().to_dict() or {})
+        stats = aggregate_model([s for s in sales if s.model_key == key], window_start, prev.get("median"))
+        if stats["held"]:   # 급변 보류: 앱에는 직전 시세를 계속 보여줌
+            stats.update({k: prev.get(k) for k in ("median", "p25", "p75")})
+            report.rejected.append(f"{info['modelName']}: 직전 대비 {int(MAX_DAILY_JUMP*100)}% 넘게 변해서 반영 보류")
         stats["change7d"] = change_rate(stats["median"], history, today)
         rp = info["releasePrice"]
         stats["residualRate"] = round(stats["median"] / rp, 4) if rp and stats["median"] else None
@@ -270,7 +330,7 @@ def upload(db, results: dict, report: Report, today: date):
     for key, r in results.items():
         doc = db.collection("prices").document(key)
         batch.set(doc, {**r, "updatedAt": now, "aggregationVersion": AGGREGATION_VERSION})
-        if r["median"] is not None:
+        if r["median"] is not None and not r["held"]:
             batch.set(doc.collection("history").document(today.isoformat()),
                       {k: r[k] for k in ("median", "p25", "p75", "sampleCount")})
     batch.set(db.collection("pipelineRuns").document(now.strftime("%Y-%m-%dT%H:%M:%S")), {
@@ -279,6 +339,9 @@ def upload(db, results: dict, report: Report, today: date):
         "inputCount": report.input_count,
         "rejectedCount": len(report.rejected),
         "outlierCount": sum(r["outlierCount"] for r in results.values()),
+        "cappedCount": sum(r["cappedCount"] for r in results.values()),
+        "outOfBandCount": sum(r["outOfBandCount"] for r in results.values()),
+        "heldModels": sum(1 for r in results.values() if r["held"]),
         "updatedModels": sum(1 for r in results.values() if r["median"] is not None),
         "aggregationVersion": AGGREGATION_VERSION,
     })
@@ -290,12 +353,12 @@ def print_table(results: dict, report: Report, today: date):
     print(f"[{today}] 입력 {report.input_count}건, 거부 {len(report.rejected)}건")
     for msg in report.rejected:
         print("  - " + msg)
-    print(f"{'기종':<22}{'건수':>4}{'이상치':>6}{'P25':>10}{'중앙값':>10}{'P75':>10}{'7일':>8}")
+    print(f"{'기종':<22}{'건수':>4}{'판매자':>6}{'이상치':>6}{'상한':>4}{'범위밖':>6}{'P25':>10}{'중앙값':>10}{'P75':>10}{'7일':>8}")
     for r in results.values():
         fmt = lambda v: f"{v:,}" if v is not None else "-"
         ch = f"{r['change7d']*100:+.1f}%" if r["change7d"] is not None else "-"
         name = f"{r['modelName']} {r['storage']}"
-        print(f"{name:<22}{r['sampleCount']:>4}{r['outlierCount']:>6}"
+        print(f"{name:<22}{r['sampleCount']:>4}{r['sellerCount']:>6}{r['outlierCount']:>6}{r['cappedCount']:>4}{r['outOfBandCount']:>6}"
               f"{fmt(r['p25']):>10}{fmt(r['median']):>10}{fmt(r['p75']):>10}{ch:>8}")
 
 

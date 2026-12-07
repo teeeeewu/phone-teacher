@@ -77,6 +77,63 @@ class AggregateTest(unittest.TestCase):
         self.assertEqual(aggregate_model(sales, date(2026, 9, 1))["source"], "MIXED")
 
 
+def user(price, seller, d=date(2026, 12, 1), grade="A"):
+    return Sale("galaxy-s23_256gb", price, d, grade, "USER_TRANSACTION", seller)
+
+
+SEED10 = [sale(400_000)] * 10   # 운영자 기준값 40만
+W = date(2026, 9, 1)
+
+
+class DefenseTest(unittest.TestCase):
+    """데이터 오염(조작) 방어"""
+
+    def test_한_명이_대량_등록해도_3건만_반영(self):
+        attacker = [user(400_000, "x", date(2026, 12, d)) for d in range(1, 11)]
+        r = aggregate_model(SEED10 + attacker, W)
+        self.assertEqual(r["cappedCount"], 7)
+
+    def test_가짜_헐값_공격에도_시세_유지(self):
+        attacker = [user(5_000, "x", date(2026, 12, d)) for d in range(1, 6)]
+        r = aggregate_model(SEED10 + attacker, W)
+        self.assertEqual(r["median"], 400_000)
+        self.assertEqual(r["cappedCount"], 2)      # 5건 중 3건만 남고
+        self.assertEqual(r["outOfBandCount"], 3)   # 그 3건도 기준값 ±30% 밖이라 제외
+
+    def test_기준값_범위_안의_사용자_기록은_섞임(self):
+        varied = [sale(p) for p in (380_000, 390_000, 400_000, 410_000, 420_000) * 2]   # 실제처럼 흩어진 가격
+        r = aggregate_model(varied + [user(410_000, "a")], W)
+        self.assertEqual(r["source"], "MIXED")
+        self.assertEqual(r["sampleCount"], 11)
+
+    def test_판매자_10명_넘으면_사용자_데이터가_기준(self):
+        users = [user(300_000, f"u{i}") for i in range(10)]   # 시장이 실제로 30만으로 내려감
+        r = aggregate_model(SEED10 + users, W)
+        self.assertEqual(r["phase"], "USER")
+        self.assertEqual(r["median"], 300_000)
+
+    def test_초기데이터_없고_판매자_2명이면_비공개(self):
+        users = [user(400_000, "a", date(2026, 12, d)) for d in (1, 2, 3)] + \
+                [user(400_000, "b", date(2026, 12, d)) for d in (1, 2, 3)]
+        r = aggregate_model(users, W)
+        self.assertIsNone(r["median"])
+        self.assertEqual(r["sellerCount"], 2)
+
+    def test_초기데이터_없어도_판매자_3명이면_공개(self):
+        users = [user(400_000, s, date(2026, 12, d)) for s in "abc" for d in (1, 2)]
+        self.assertEqual(aggregate_model(users, W)["median"], 400_000)
+
+    def test_직전보다_30퍼센트_넘게_변하면_보류(self):
+        r = aggregate_model(SEED10, W, prev_median=300_000)   # 30만 → 40만 (+33%)
+        self.assertTrue(r["held"])
+        self.assertIsNone(r["median"])
+
+    def test_30퍼센트_이내_변화는_반영(self):
+        r = aggregate_model(SEED10, W, prev_median=380_000)
+        self.assertFalse(r["held"])
+        self.assertEqual(r["median"], 400_000)
+
+
 class ChangeRateTest(unittest.TestCase):
     def test_7일전_대비_하락률(self):
         self.assertEqual(change_rate(388_000, {"2026-12-01": 400_000}, TODAY), -0.03)
