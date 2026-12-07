@@ -123,15 +123,14 @@ class DefenseTest(unittest.TestCase):
         self.assertEqual(r["phase"], "USER")
         self.assertEqual(r["median"], 300_000)
 
-    def test_초기데이터_없고_판매자_2명이면_비공개(self):
-        users = [user(400_000, "a", date(2026, 12, d)) for d in (1, 2, 3)] + \
-                [user(400_000, "b", date(2026, 12, d)) for d in (1, 2, 3)]
+    def test_초기데이터_없고_판매자_4명이면_비공개(self):
+        users = [user(400_000, s, date(2026, 12, d)) for s in "abcd" for d in (1, 2)]
         r = aggregate_model(users, W)
         self.assertIsNone(r["median"])
-        self.assertEqual(r["sellerCount"], 2)
+        self.assertEqual(r["sellerCount"], 4)
 
-    def test_초기데이터_없어도_판매자_3명이면_공개(self):
-        users = [user(400_000, s, date(2026, 12, d)) for s in "abc" for d in (1, 2)]
+    def test_초기데이터_없어도_판매자_5명이면_공개(self):
+        users = [user(400_000, s, date(2026, 12, d)) for s in "abcde" for d in (1, 2)]
         self.assertEqual(aggregate_model(users, W)["median"], 400_000)
 
     def test_직전보다_30퍼센트_넘게_변하면_보류(self):
