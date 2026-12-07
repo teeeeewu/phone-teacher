@@ -7,10 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.taewoo.phoneteacher.ui.login.LoggedInPlaceholder
+import com.taewoo.phoneteacher.ui.login.LoginScreen
+import com.taewoo.phoneteacher.ui.login.LoginViewModel
 import com.taewoo.phoneteacher.ui.theme.PhonteacherTheme
 
 class MainActivity : ComponentActivity() {
@@ -20,28 +23,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             PhonteacherTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
+                    val vm: LoginViewModel = viewModel()
+                    val state by vm.state.collectAsState()   // 상태가 바뀌면 화면이 자동으로 다시 그려짐
+
+                    if (state.isLoggedIn) {
+                        LoggedInPlaceholder(
+                            email = state.userEmail,
+                            onSignOut = vm::signOut,
+                            modifier = Modifier.padding(innerPadding)
+                        )
+                    } else {
+                        LoginScreen(
+                            state = state,
+                            onEmailChange = vm::onEmailChange,
+                            onPasswordChange = vm::onPasswordChange,
+                            onSignIn = vm::signIn,
+                            onSignUp = vm::signUp,
+                            modifier = Modifier.padding(innerPadding)
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    PhonteacherTheme {
-        Greeting("Android")
     }
 }
