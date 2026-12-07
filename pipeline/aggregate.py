@@ -7,7 +7,7 @@
   - (선택) 앱 사용자 판매완료 기록 (통계 활용에 동의한 사용자만, USER_TRANSACTION)
 
 처리
-  검증 → 등급 추정(메모 키워드) → A급 환산(가격 ÷ 상태계수) → IQR 이상치 제거
+  검증(출고가 대비 2~150%) → 등급 추정(메모 키워드) → A급 환산(가격 ÷ 상태계수) → IQR 이상치 제거
   → P25 / 중앙값 / P75 → 7일 변동률 → 5건 미만이면 비공개
 
 출력
@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-AGGREGATION_VERSION = 3   # 2: 데이터 오염 방어 규칙 / 3: 1인 상한을 건수→비율(30%)로
+AGGREGATION_VERSION = 4   # 2: 오염 방어 / 3: 1인 비율 상한 / 4: 출고가 대비 범위 검사
 MIN_SAMPLE = 5          # 앱 MarketRules.MIN_SOLD_COUNT 와 같은 값
 
 # ---- 데이터 오염(조작) 방어 규칙
@@ -43,6 +43,8 @@ MIN_SELLERS = 3           # 사용자 데이터만으로 시세를 낼 때 서�
 SEED_BAND = 0.30          # 초기 단계: 운영자 기준값 ±30% 밖의 사용자 기록은 제외 (첫 시세 조작 방지)
 USER_TAKEOVER_SELLERS = 10  # 판매자 10명 이상이면 사용자 데이터가 기준이 됨 (초기 데이터 은퇴)
 MAX_DAILY_JUMP = 0.30     # 직전 시세보다 30% 넘게 바뀌면 반영 보류 (급조작 방지)
+RELEASE_MIN_RATIO = 0.02  # 출고가의 2% 미만 → 오타·부품·케이스만 판 글 (구형 C급 2~3만원은 통과)
+RELEASE_MAX_RATIO = 1.50  # 출고가의 150% 초과 → 0 하나 더 친 오타
 MAX_PRICE = 100_000_000 # 앱 PriceInput.MAX_PRICE 와 같은 값
 KST = timezone(timedelta(hours=9))
 
@@ -153,6 +155,11 @@ def parse_sale(row: dict, models: dict, source: str, today: date) -> tuple[Sale 
     price = int(price_text)
     if price <= 0 or price > MAX_PRICE:
         return None, f"가격 범위 밖: {price}"
+    release = models[key].get("releasePrice")
+    if release:   # 출고가를 아는 기종만 검사 (모르면 IQR·기준값 검사가 대신 막음)
+        ratio = price / release
+        if not RELEASE_MIN_RATIO <= ratio <= RELEASE_MAX_RATIO:
+            return None, f"출고가 대비 {ratio*100:.1f}% (허용 {RELEASE_MIN_RATIO*100:.0f}~{RELEASE_MAX_RATIO*100:.0f}%): {price:,}원"
     try:
         sold = date.fromisoformat(str(row.get("sold_date", "")).strip())
     except ValueError:

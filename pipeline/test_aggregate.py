@@ -7,7 +7,8 @@ from datetime import date, timedelta
 from aggregate import (Sale, aggregate_model, change_rate, estimate_grade, parse_sale,
                        quartiles, remove_outliers, to_a_grade)
 
-MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": None}}
+MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": 1_155_000},
+          "iphone-5s_32gb": {"modelName": "아이폰 5s", "storage": "32GB", "releasePrice": None}}
 TODAY = date(2026, 12, 8)
 
 
@@ -179,6 +180,21 @@ class ParseTest(unittest.TestCase):
 
     def test_0원_거부(self):
         self.assertIsNone(self.ok(price="0")[0])
+
+    def test_출고가_2퍼센트_미만_거부(self):
+        sale_, err = self.ok(price="20000")   # 115.5만의 1.7% → 케이스만 판 글 등
+        self.assertIsNone(sale_)
+        self.assertIn("출고가 대비", err)
+
+    def test_출고가_150퍼센트_초과_거부(self):
+        self.assertIsNone(self.ok(price="4300000")[0])   # 43만에 0 하나 더
+
+    def test_출고가_범위_경계는_통과(self):
+        self.assertIsNotNone(self.ok(price="23100")[0])     # 정확히 2%
+        self.assertIsNotNone(self.ok(price="1732500")[0])   # 정확히 150%
+
+    def test_출고가_모르는_기종은_검사_안함(self):
+        self.assertIsNotNone(self.ok(model_key="iphone-5s_32gb", price="15000")[0])
 
     def test_이상한_등급_거부(self):
         self.assertIsNone(self.ok(grade="Z")[0])

@@ -1,14 +1,14 @@
 model_key,model_name,storage,release_price
-galaxy-s23_256gb,갤럭시 S23,256GB,
-galaxy-s24_256gb,갤럭시 S24,256GB,
-galaxy-s25_256gb,갤럭시 S25,256GB,
-galaxy-zflip5_256gb,갤럭시 Z플립5,256GB,
-galaxy-zflip6_256gb,갤럭시 Z플립6,256GB,
+galaxy-s23_256gb,갤럭시 S23,256GB,1155000
+galaxy-s24_256gb,갤럭시 S24,256GB,1155000
+galaxy-s25_256gb,갤럭시 S25,256GB,1155000
+galaxy-zflip5_256gb,갤럭시 Z플립5,256GB,1399200
+galaxy-zflip6_256gb,갤럭시 Z플립6,256GB,1485000
 galaxy-a35_128gb,갤럭시 A35,128GB,
 iphone-13_128gb,아이폰 13,128GB,
-iphone-14_128gb,아이폰 14,128GB,
-iphone-15_128gb,아이폰 15,128GB,
-iphone-15pro_128gb,아이폰 15 Pro,128GB,
+iphone-14_128gb,아이폰 14,128GB,1250000
+iphone-15_128gb,아이폰 15,128GB,1250000
+iphone-15pro_128gb,아이폰 15 Pro,128GB,1550000
 iphone-5s_32gb,아이폰 5s,32GB,
 iphone-6s_32gb,아이폰 6s,32GB,
 iphone-se1_32gb,아이폰 SE (1세대),32GB,

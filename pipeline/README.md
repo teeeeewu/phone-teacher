@@ -20,13 +20,15 @@ iphone-6s_32gb,60000,2026-11-29,,배터리 교체함
 ```
 - 기종당 **10~15건** 목표. 5건 미만이면 앱에서 '데이터 부족'으로 표시됨
 - 엑셀로 열어서 입력해도 됨. 저장할 때 **CSV UTF-8** 형식으로
-- 출고가는 `models.csv`의 `release_price` 칸 (감가율 표시용, 비워도 동작함)
+- 출고가는 `models.csv`의 `release_price` 칸 (감가율 표시 + 범위 검사용, 비우면 그 기종은 범위 검사 생략)
+  - 확인된 값: S23/S24/S25 256GB 115.5만, Z플립5 139.92만, Z플립6 148.5만, 아이폰 14·15 128GB 125만, 15 Pro 128GB 155만
+  - 비어 있음(확인 필요): A35, 아이폰 13, 5s, 6s, SE 1세대
 
 ## 실행
 ```
 python aggregate.py                 # 미리보기 (Firestore 안 건드림, out_prices.json 생성)
 python aggregate.py --upload        # Firestore에 저장
-python -m unittest -v test_aggregate.py   # 테스트 34개
+python -m unittest -v test_aggregate.py   # 테스트 38개
 ```
 `--upload`는 Firebase 서비스 계정 키가 필요:
 `GOOGLE_APPLICATION_CREDENTIALS=키파일경로` (키 파일은 절대 git에 올리지 말 것)
@@ -39,6 +41,7 @@ python -m unittest -v test_aggregate.py   # 테스트 34개
 ## 데이터 오염(조작) 방어
 | 규칙 | 값 | 막는 공격 |
 |---|---|---|
+| 출고가 대비 범위 | 출고가의 2~150% | 오타(0 하나 더), 케이스·부품만 판 글. 데이터 1건이어도 바로 걸러냄 |
 | 중앙값 사용 | - | 극단값 몇 개로 평균 끌어내리기 |
 | IQR 이상치 제거 | 1.5·IQR | 혼자 튀는 사기가·오타 |
 | 1인당 비율 상한 | 그 기종 데이터의 30% (최소 3건은 인정) | 한 명이 가짜 기록 대량 등록. 많이 파는 진짜 리셀러는 다 반영 |
