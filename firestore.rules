@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// 폰선생 Firestore 보안 규칙
+// Firebase 콘솔 → Firestore Database → 규칙(Rules) 탭에 통째로 붙여넣고 '게시'
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 본인 재고만 읽고 쓸 수 있음 (다른 사람 uid 경로는 전부 거부)
+    match /users/{uid}/inventory/{itemId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidItem(request.resource.data);
+    }
+
+    // 시세 데이터 (3단계에서 GitHub Actions가 씀): 로그인한 사람은 읽기만
+    match /prices/{doc=**} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // 앱을 거치지 않고 이상한 값을 넣는 것 차단
+    function isValidItem(d) {
+      return d.modelName is string && d.modelName.size() > 0 && d.modelName.size() <= 50
+        && d.buyPrice is int && d.buyPrice >= 0 && d.buyPrice <= 100000000
+        && d.grade in ['S', 'A', 'B', 'C']
+        && (!('sellPrice' in d) || (d.sellPrice is int && d.sellPrice >= 0 && d.sellPrice <= 100000000))
+        && (!('sellPlatform' in d) || d.sellPlatform in ['BUNJANG', 'DIRECT']);
+    }
+  }
+}

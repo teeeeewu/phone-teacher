@@ -79,21 +79,6 @@ fun LoginScreen(
     }
 }
 
-// 로그인 후 임시 화면 (다음에 재고 목록으로 바꿀 자리)
-@Composable
-fun LoggedInPlaceholder(email: String?, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("로그인 성공 🎉", style = MaterialTheme.typography.headlineMedium)
-        Text(email ?: "")
-        Spacer(Modifier.height(24.dp))
-        OutlinedButton(onClick = onSignOut) { Text("로그아웃") }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun LoginScreenPreview() {
