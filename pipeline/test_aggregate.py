@@ -4,7 +4,7 @@
 import unittest
 from datetime import date, timedelta
 
-from aggregate import (Sale, aggregate_model, change_rate, estimate_grade, parse_sale,
+from aggregate import (Sale, aggregate_model, backfill_history, change_rate, estimate_grade, parse_sale,
                        quartiles, remove_outliers, to_a_grade)
 
 MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": 1_155_000},
@@ -239,3 +239,32 @@ class ParseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackfillTest(unittest.TestCase):
+    """서버 이력이 없을 때 판매일로 과거 시세를 다시 계산"""
+
+    def _sales(self, start, prices):
+        return [Sale("m", p, start + timedelta(days=i), "A", "MANUAL_SEED") for i, p in enumerate(prices)]
+
+    def test_표본이_5건_쌓인_날부터_기록(self):
+        start = date(2026, 12, 1)
+        h = backfill_history(self._sales(start, [100_000] * 6), date(2026, 12, 10), 90, days=10)
+        self.assertNotIn("2026-12-04", h)          # 4건뿐
+        self.assertEqual(h["2026-12-05"], 100_000)  # 5건째
+        self.assertEqual(h["2026-12-10"], 100_000)
+
+    def test_시세가_오르면_재계산_이력도_따라감(self):
+        start = date(2026, 12, 1)
+        prices = [100_000] * 5 + [120_000] * 10
+        h = backfill_history(self._sales(start, prices), date(2026, 12, 15), 90, days=15)
+        self.assertLess(h["2026-12-05"], h["2026-12-15"])
+        # 재계산 이력으로 7일 변동률이 나옴
+        self.assertIsNotNone(change_rate(h["2026-12-15"], {d: m for d, m in h.items() if d < "2026-12-15"}, date(2026, 12, 15)))
+
+    def test_오늘_이후_판매는_과거_시세에_안_섞임(self):
+        start = date(2026, 12, 1)
+        sales = self._sales(start, [100_000] * 5) + [Sale("m", 300_000, date(2026, 12, 9), "A", "MANUAL_SEED")]
+        h = backfill_history(sales, date(2026, 12, 9), 90, days=9)
+        self.assertEqual(h["2026-12-08"], 100_000)
+

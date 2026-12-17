@@ -89,6 +89,12 @@ fun PriceScreen(modifier: Modifier = Modifier, vm: PriceViewModel = viewModel())
         }
 
         MarketCard(model?.label ?: s.selectedKey, a.price, model?.releasePrice)
+        a.price?.let { p ->
+            if (p.trend.size >= 2) {
+                Spacer(Modifier.height(8.dp))
+                TrendCard(p.trend, rebuilt = p.historySource == "REBUILT")
+            }
+        }
         if (a.isFalling) {
             Spacer(Modifier.height(8.dp))
             Card(colors = CardDefaults.cardColors(containerColor = WarnBg), modifier = Modifier.fillMaxWidth()) {

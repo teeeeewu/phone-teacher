@@ -51,7 +51,14 @@ private fun DocumentSnapshot.toMarketPrice() = MarketPrice(
     updatedAt = getTimestamp("updatedAt")?.toDate()?.let {
         java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.KOREA).format(it)
     },
-    demo = getBoolean("demo") ?: false
+    demo = getBoolean("demo") ?: false,
+    trend = (get("trend") as? List<*>).orEmpty().mapNotNull { e ->
+        val m = e as? Map<*, *> ?: return@mapNotNull null
+        val d = m["date"] as? String ?: return@mapNotNull null
+        val v = (m["median"] as? Number)?.toLong() ?: return@mapNotNull null
+        TrendPoint(d, v)
+    },
+    historySource = getString("historySource")
 )
 
 private fun JSONObject.optLongOrNull(name: String): Long? = if (isNull(name) || !has(name)) null else getLong(name)
@@ -69,5 +76,12 @@ private fun JSONObject.toMarketPrice(key: String) = MarketPrice(
     residualRate = optDoubleOrNull("residualRate"),
     source = if (isNull("source")) null else optString("source"),
     updatedAt = if (has("generatedAt")) optString("generatedAt") else null,
-    demo = optBoolean("demo", false)
+    demo = optBoolean("demo", false),
+    trend = optJSONArray("trend")?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (o.isNull("median")) null else TrendPoint(o.optString("date"), o.getLong("median"))
+        }
+    }.orEmpty(),
+    historySource = if (isNull("historySource") || !has("historySource")) null else optString("historySource")
 )

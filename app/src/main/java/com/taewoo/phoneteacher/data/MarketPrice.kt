@@ -1,5 +1,8 @@
 package com.taewoo.phoneteacher.data
 
+/** 추세 차트의 점 하나: 날짜(yyyy-MM-dd)와 그날의 A급 중앙값 */
+data class TrendPoint(val date: String, val median: Long)
+
 /**
  * 기종 1개의 시세 (Python 파이프라인이 계산해서 prices/{key} 에 저장한 값)
  * 전부 A급 환산 기준. 등급별 가격은 앱에서 상태계수를 곱함
@@ -17,7 +20,9 @@ data class MarketPrice(
     val residualRate: Double?,  // 중앙값 ÷ 출고가
     val source: String?,        // MANUAL_SEED / USER_TRANSACTION / MIXED
     val updatedAt: String?,
-    val demo: Boolean = false   // 초기 데이터가 시연용 가상 데이터인 기종
+    val demo: Boolean = false,  // 초기 데이터가 시연용 가상 데이터인 기종
+    val trend: List<TrendPoint> = emptyList(),   // 최근 30일 날짜별 중앙값 (추세 차트)
+    val historySource: String? = null            // SERVER = 매일 저장된 이력, REBUILT = 판매일로 재계산한 이력
 ) {
     val hasPrice: Boolean get() = median != null && p25 != null && p75 != null
 

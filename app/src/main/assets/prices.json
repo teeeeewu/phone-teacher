@@ -3,7 +3,7 @@
     "modelName": "갤럭시 S23",
     "storage": "256GB",
     "releasePrice": 1155000,
-    "sampleCount": 9,
+    "sampleCount": 17,
     "sellerCount": 1,
     "outlierCount": 1,
     "cappedCount": 0,
@@ -14,12 +14,79 @@
     "pendingMedian": null,
     "confirmedJump": false,
     "median": 333333,
-    "p25": 328571,
-    "p75": 340000,
-    "change7d": null,
+    "p25": 320000,
+    "p75": 350000,
+    "historySource": "REBUILT",
+    "change7d": -0.04,
+    "trend": [
+      {
+        "date": "2026-12-03",
+        "median": 359000
+      },
+      {
+        "date": "2026-12-04",
+        "median": 359000
+      },
+      {
+        "date": "2026-12-05",
+        "median": 358000
+      },
+      {
+        "date": "2026-12-06",
+        "median": 358000
+      },
+      {
+        "date": "2026-12-07",
+        "median": 354000
+      },
+      {
+        "date": "2026-12-08",
+        "median": 354000
+      },
+      {
+        "date": "2026-12-09",
+        "median": 350000
+      },
+      {
+        "date": "2026-12-10",
+        "median": 347222
+      },
+      {
+        "date": "2026-12-11",
+        "median": 347222
+      },
+      {
+        "date": "2026-12-12",
+        "median": 344444
+      },
+      {
+        "date": "2026-12-13",
+        "median": 344444
+      },
+      {
+        "date": "2026-12-14",
+        "median": 342222
+      },
+      {
+        "date": "2026-12-15",
+        "median": 340000
+      },
+      {
+        "date": "2026-12-16",
+        "median": 337500
+      },
+      {
+        "date": "2026-12-17",
+        "median": 334166
+      },
+      {
+        "date": "2026-12-18",
+        "median": 333333
+      }
+    ],
     "demo": true,
     "residualRate": 0.2886,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "galaxy-s24_256gb": {
     "modelName": "갤럭시 S24",
@@ -38,10 +105,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "galaxy-s25_256gb": {
     "modelName": "갤럭시 S25",
@@ -60,10 +129,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "galaxy-zflip5_256gb": {
     "modelName": "갤럭시 Z플립5",
@@ -82,10 +153,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "galaxy-zflip6_256gb": {
     "modelName": "갤럭시 Z플립6",
@@ -104,10 +177,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "galaxy-a35_128gb": {
     "modelName": "갤럭시 A35",
@@ -126,10 +201,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-13_128gb": {
     "modelName": "아이폰 13",
@@ -148,10 +225,49 @@
     "median": 286944,
     "p25": 279444,
     "p75": 291309,
-    "change7d": null,
+    "historySource": "REBUILT",
+    "change7d": 0.0,
+    "trend": [
+      {
+        "date": "2026-12-10",
+        "median": 285000
+      },
+      {
+        "date": "2026-12-11",
+        "median": 286944
+      },
+      {
+        "date": "2026-12-12",
+        "median": 286944
+      },
+      {
+        "date": "2026-12-13",
+        "median": 285000
+      },
+      {
+        "date": "2026-12-14",
+        "median": 285000
+      },
+      {
+        "date": "2026-12-15",
+        "median": 286944
+      },
+      {
+        "date": "2026-12-16",
+        "median": 286944
+      },
+      {
+        "date": "2026-12-17",
+        "median": 286944
+      },
+      {
+        "date": "2026-12-18",
+        "median": 286944
+      }
+    ],
     "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-14_128gb": {
     "modelName": "아이폰 14",
@@ -170,10 +286,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-15_128gb": {
     "modelName": "아이폰 15",
@@ -192,10 +310,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-15pro_128gb": {
     "modelName": "아이폰 15 Pro",
@@ -214,10 +334,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-5s_32gb": {
     "modelName": "아이폰 5s",
@@ -236,10 +358,12 @@
     "median": null,
     "p25": null,
     "p75": null,
+    "historySource": null,
     "change7d": null,
+    "trend": [],
     "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-6s_32gb": {
     "modelName": "아이폰 6s",
@@ -258,10 +382,133 @@
     "median": 110000,
     "p25": 100000,
     "p75": 121111,
-    "change7d": null,
+    "historySource": "REBUILT",
+    "change7d": 0.0,
+    "trend": [
+      {
+        "date": "2026-11-19",
+        "median": 115000
+      },
+      {
+        "date": "2026-11-20",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-21",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-22",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-23",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-24",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-25",
+        "median": 120000
+      },
+      {
+        "date": "2026-11-26",
+        "median": 115000
+      },
+      {
+        "date": "2026-11-27",
+        "median": 110000
+      },
+      {
+        "date": "2026-11-28",
+        "median": 110000
+      },
+      {
+        "date": "2026-11-29",
+        "median": 110000
+      },
+      {
+        "date": "2026-11-30",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-01",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-02",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-03",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-04",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-05",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-06",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-07",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-08",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-09",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-10",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-11",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-12",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-13",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-14",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-15",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-16",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-17",
+        "median": 110000
+      },
+      {
+        "date": "2026-12-18",
+        "median": 110000
+      }
+    ],
     "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   },
   "iphone-se1_32gb": {
     "modelName": "아이폰 SE (1세대)",
@@ -280,9 +527,40 @@
     "median": 62250,
     "p25": 61333,
     "p75": 64375,
+    "historySource": "REBUILT",
     "change7d": null,
+    "trend": [
+      {
+        "date": "2026-12-12",
+        "median": 62500
+      },
+      {
+        "date": "2026-12-13",
+        "median": 62500
+      },
+      {
+        "date": "2026-12-14",
+        "median": 62250
+      },
+      {
+        "date": "2026-12-15",
+        "median": 62250
+      },
+      {
+        "date": "2026-12-16",
+        "median": 62250
+      },
+      {
+        "date": "2026-12-17",
+        "median": 62250
+      },
+      {
+        "date": "2026-12-18",
+        "median": 62250
+      }
+    ],
     "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 04:15"
+    "generatedAt": "12/18 06:16"
   }
 }

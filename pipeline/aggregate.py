@@ -114,6 +114,21 @@ def change_rate(today_median: int | None, history: dict[str, int], today: date) 
     return round((today_median - old) / old, 4)
 
 
+def backfill_history(sales: list[Sale], today: date, window_days: int, days: int = 30) -> dict[str, int]:
+    """서버 이력이 없을 때: 판매 기록의 판매일을 이용해 과거 날짜별 시세를 다시 계산 (재계산 이력)
+
+    d일의 시세 = d일까지 팔린 기록 중 최근 window_days일 것만으로 집계한 중앙값.
+    그날 표본이 부족하면 기록하지 않음. 급변 보류는 서버에서 매일 돌 때만 적용되므로 여기선 생략.
+    """
+    out = {}
+    for back in range(days - 1, -1, -1):
+        d = today - timedelta(days=back)
+        stats = aggregate_model([s for s in sales if s.sold_date <= d], d - timedelta(days=window_days))
+        if stats["median"]:
+            out[d.isoformat()] = stats["median"]
+    return out
+
+
 def floor_won(x: float) -> int:
     return int(math.floor(x))
 
@@ -348,7 +363,19 @@ def run(args) -> int:
             report.rejected.append(f"{info['modelName']}: 직전 대비 {int(MAX_DAILY_JUMP*100)}% 넘게 변해서 반영 보류 (내일도 비슷하면 반영)")
         elif stats["confirmedJump"]:
             report.rejected.append(f"{info['modelName']}: 이틀 연속 큰 변동 확인 → 새 시세 반영")
+        model_sales = [s for s in sales if s.model_key == key]
+        rebuilt = backfill_history(model_sales, today, args.window_days)
+        if not history:   # 서버 이력이 없으면(첫 실행·오프라인) 판매일 기준 재계산 이력 사용
+            history = {d: m for d, m in rebuilt.items() if d < today.isoformat()}
+            stats["historySource"] = "REBUILT" if history else None
+        else:
+            stats["historySource"] = "SERVER"
         stats["change7d"] = change_rate(stats["median"], history, today)
+        # 30일 추세 차트용 (앱에 그대로 전달). 오늘 값은 실제 공개 시세로 맞춤
+        trend = {**{d: m for d, m in history.items() if d >= (today - timedelta(days=29)).isoformat()}}
+        if stats["median"]:
+            trend[today.isoformat()] = stats["median"]
+        stats["trend"] = [{"date": d, "median": m} for d, m in sorted(trend.items()) if m]
         seed_rows = [r for r in raw_seed if r["model_key"] == key]
         stats["demo"] = bool(seed_rows) and all(r["memo"].startswith("[시연용]") for r in seed_rows)
         rp = info["releasePrice"]
