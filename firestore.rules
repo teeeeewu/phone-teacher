@@ -27,7 +27,8 @@ service cloud.firestore {
         && d.buyPrice is int && d.buyPrice >= 0 && d.buyPrice <= 100000000
         && d.grade in ['S', 'A', 'B', 'C']
         && (!('sellPrice' in d) || (d.sellPrice is int && d.sellPrice >= 0 && d.sellPrice <= 100000000))
-        && (!('sellPlatform' in d) || d.sellPlatform in ['BUNJANG', 'DIRECT']);
+        && (!('sellPlatform' in d) || d.sellPlatform in ['BUNJANG', 'DIRECT'])
+        && (!('listingText' in d) || (d.listingText is string && d.listingText.size() <= 2000));
     }
   }
 }

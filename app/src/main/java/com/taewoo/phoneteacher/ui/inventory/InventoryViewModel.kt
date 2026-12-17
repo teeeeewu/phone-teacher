@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.taewoo.phoneteacher.data.InventoryItem
 import com.taewoo.phoneteacher.data.InventoryRepository
+import com.taewoo.phoneteacher.data.ListingWriter
+import com.taewoo.phoneteacher.domain.ListingInput
 import com.taewoo.phoneteacher.domain.Grade
 import com.taewoo.phoneteacher.domain.Platform
 import com.taewoo.phoneteacher.domain.PriceInput
@@ -48,7 +50,8 @@ data class InventoryUiState(
 }
 
 class InventoryViewModel(
-    private val repo: InventoryRepository = InventoryRepository()
+    private val repo: InventoryRepository = InventoryRepository(),
+    private val writer: ListingWriter = ListingWriter()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(InventoryUiState())
@@ -99,6 +102,20 @@ class InventoryViewModel(
     }
 
     fun delete(item: InventoryItem) = save { repo.delete(item.id) }
+
+    /** 판매글 초안 생성 (Gemini → 실패 시 템플릿). 가격 칸이 비었거나 잘못되면 가격 없이 작성 */
+    fun writeListing(item: InventoryItem, priceText: String, platform: Platform, onDone: (ListingWriter.Result) -> Unit) {
+        val input = ListingInput(item.modelName, item.storage, item.grade, PriceInput.parse(priceText), item.memo, platform)
+        viewModelScope.launch { onDone(writer.write(input)) }
+    }
+
+    fun saveListing(item: InventoryItem, text: String): String? {
+        val t = text.trim()
+        if (t.isEmpty()) return "판매글이 비어 있어요"
+        if (t.length > 2000) return "판매글이 너무 길어요 (2000자 이하)"
+        save { repo.saveListing(item.id, t) }
+        return null
+    }
 
     // 저장 공통 처리: 실패하면 화면에 에러 표시. 목록은 실시간 구독이라 성공하면 자동 갱신
     private fun save(action: suspend () -> Unit) {

@@ -32,11 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.taewoo.phoneteacher.data.InventoryItem
+import com.taewoo.phoneteacher.domain.ListingTemplate
+import com.taewoo.phoneteacher.domain.ListingInput
 import com.taewoo.phoneteacher.domain.Grade
 import com.taewoo.phoneteacher.domain.Platform
 import com.taewoo.phoneteacher.domain.PriceInput
@@ -63,6 +67,7 @@ fun InventoryScreen(
     var selling by remember { mutableStateOf<InventoryItem?>(null) }
     var deleting by remember { mutableStateOf<InventoryItem?>(null) }
     var editing by remember { mutableStateOf<InventoryItem?>(null) }
+    var writing by remember { mutableStateOf<InventoryItem?>(null) }
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -112,7 +117,7 @@ fun InventoryScreen(
                 }
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.visibleItems, key = { it.id }) { item ->
-                        InventoryCard(item, onSell = { selling = item }, onEdit = { editing = item }, onDelete = { deleting = item })
+                        InventoryCard(item, onSell = { selling = item }, onListing = { writing = item }, onEdit = { editing = item }, onDelete = { deleting = item })
                     }
                     item { Spacer(Modifier.height(80.dp)) }   // 버튼에 마지막 카드가 가리지 않게
                 }
@@ -131,6 +136,9 @@ fun InventoryScreen(
             vm.addItem(name, storage, grade, price, memo).also { if (it == null) showAdd = false }
         }
     )
+    writing?.let { item ->
+        ListingDialog(item = item, vm = vm, onDismiss = { writing = null })
+    }
     editing?.let { item ->
         AddItemDialog(
             initial = item,
@@ -159,7 +167,7 @@ fun InventoryScreen(
 }
 
 @Composable
-private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onListing: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -178,6 +186,7 @@ private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onEdit: () ->
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (!item.isSold) TextButton(onClick = onSell) { Text("판매 처리") }
+                if (!item.isSold) TextButton(onClick = onListing) { Text(if (item.listingText.isEmpty()) "판매글" else "판매글 ✓") }
                 TextButton(onClick = onEdit) { Text("수정") }
                 TextButton(onClick = onDelete) { Text("삭제", color = LossColor) }
             }
@@ -276,3 +285,66 @@ private fun SellDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
     )
 }
+
+/** 판매글 작성: AI 초안 → 직접 수정 → 저장·복사 (번장 앱에 붙여넣기) */
+@Composable
+private fun ListingDialog(item: InventoryItem, vm: InventoryViewModel, onDismiss: () -> Unit) {
+    var price by remember { mutableStateOf("") }
+    var platform by remember { mutableStateOf(Platform.BUNJANG) }
+    var text by remember {
+        mutableStateOf(item.listingText.ifEmpty {
+            ListingTemplate.template(ListingInput(item.modelName, item.storage, item.grade, null, item.memo, Platform.BUNJANG))
+        })
+    }
+    var loading by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf(if (item.listingText.isEmpty()) "기본 템플릿이에요. 'AI로 쓰기'를 누르면 Gemini가 초안을 써요" else "저장된 판매글") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("판매글 작성") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    price, { price = it }, label = { Text("희망 판매가 (선택)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Platform.entries.forEach { p ->
+                        if (p == platform) Button(onClick = {}) { Text(p.displayName) }
+                        else OutlinedButton(onClick = { platform = p }) { Text(p.displayName) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.height(20.dp).width(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("작성 중…")
+                }
+                Text(note, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(text, { text = it; error = null }, label = { Text("판매글 (직접 고칠 수 있어요)") },
+                    modifier = Modifier.fillMaxWidth().height(220.dp))
+                Row {
+                    TextButton(enabled = !loading, onClick = {
+                        loading = true
+                        vm.writeListing(item, price, platform) { r ->
+                            loading = false
+                            text = r.text
+                            note = if (r.fromAi) "Gemini가 쓴 초안이에요. 사실과 다른 내용이 없는지 확인하세요" else (r.failReason ?: "기본 템플릿")
+                        }
+                    }) { Text("AI로 쓰기") }
+                    TextButton(enabled = !loading, onClick = {
+                        text = ListingTemplate.template(ListingInput(item.modelName, item.storage, item.grade, PriceInput.parse(price), item.memo, platform))
+                        note = "기본 템플릿"
+                    }) { Text("템플릿") }
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(text)); note = "복사했어요. 판매 앱에 붙여넣으세요" }) { Text("복사") }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(enabled = !loading, onClick = { error = vm.saveListing(item, text); if (error == null) onDismiss() }) { Text("저장") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } }
+    )
+}
+

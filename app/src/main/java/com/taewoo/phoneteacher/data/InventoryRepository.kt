@@ -66,6 +66,10 @@ class InventoryRepository(
         ).await()
     }
 
+    suspend fun saveListing(id: String, text: String) {
+        collection().document(id).update("listingText", text).await()
+    }
+
     suspend fun delete(id: String) {
         collection().document(id).delete().await()
     }
@@ -80,6 +84,7 @@ private fun InventoryItem.toMap(): Map<String, Any> = buildMap {
     put("buyPrice", buyPrice)
     put("buyAt", buyAt)
     put("memo", memo)
+    if (listingText.isNotEmpty()) put("listingText", listingText)
     sellPrice?.let { put("sellPrice", it) }
     sellPlatform?.let { put("sellPlatform", it.name) }
     soldAt?.let { put("soldAt", it) }
@@ -99,6 +104,7 @@ private fun DocumentSnapshot.toItem(): InventoryItem? {
         sellPrice = getLong("sellPrice"),
         sellPlatform = getString("sellPlatform")?.let { runCatching { Platform.valueOf(it) }.getOrNull() },
         soldAt = getLong("soldAt"),
-        memo = getString("memo") ?: ""
+        memo = getString("memo") ?: "",
+        listingText = getString("listingText") ?: ""
     )
 }
