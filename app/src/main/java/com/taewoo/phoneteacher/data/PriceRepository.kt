@@ -50,7 +50,8 @@ private fun DocumentSnapshot.toMarketPrice() = MarketPrice(
     source = getString("source"),
     updatedAt = getTimestamp("updatedAt")?.toDate()?.let {
         java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.KOREA).format(it)
-    }
+    },
+    demo = getBoolean("demo") ?: false
 )
 
 private fun JSONObject.optLongOrNull(name: String): Long? = if (isNull(name) || !has(name)) null else getLong(name)
@@ -67,5 +68,6 @@ private fun JSONObject.toMarketPrice(key: String) = MarketPrice(
     change7d = optDoubleOrNull("change7d"),
     residualRate = optDoubleOrNull("residualRate"),
     source = if (isNull("source")) null else optString("source"),
-    updatedAt = if (has("generatedAt")) optString("generatedAt") else null
+    updatedAt = if (has("generatedAt")) optString("generatedAt") else null,
+    demo = optBoolean("demo", false)
 )

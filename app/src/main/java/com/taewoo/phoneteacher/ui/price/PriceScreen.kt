@@ -170,6 +170,7 @@ private fun MarketCard(title: String, p: MarketPrice?, releasePrice: Long?) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (p?.demo == true) Text("※ 시연용 가상 데이터", color = LossColor, style = MaterialTheme.typography.labelMedium)
             if (p == null || !p.hasPrice) {
                 Text("시세 데이터 부족", color = LossColor, fontWeight = FontWeight.Bold)
                 Text(

@@ -16,7 +16,8 @@ data class MarketPrice(
     val change7d: Double?,      // -0.035 = 7일간 -3.5%
     val residualRate: Double?,  // 중앙값 ÷ 출고가
     val source: String?,        // MANUAL_SEED / USER_TRANSACTION / MIXED
-    val updatedAt: String?
+    val updatedAt: String?,
+    val demo: Boolean = false   // 초기 데이터가 시연용 가상 데이터인 기종
 ) {
     val hasPrice: Boolean get() = median != null && p25 != null && p75 != null
 

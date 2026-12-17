@@ -320,6 +320,9 @@ def run(args) -> int:
     report = Report()
     models = load_models(ROOT / "models.csv")
     sales = load_seed(ROOT / "seed_sales.csv", models, today, report)
+    with (ROOT / "seed_sales.csv").open(encoding="utf-8-sig") as f:
+        raw_seed = [{"model_key": (r.get("model_key") or "").strip(), "memo": (r.get("memo") or "").strip()}
+                    for r in csv.DictReader(f)]
 
     db = None
     if args.upload or args.with_users:
@@ -346,6 +349,8 @@ def run(args) -> int:
         elif stats["confirmedJump"]:
             report.rejected.append(f"{info['modelName']}: 이틀 연속 큰 변동 확인 → 새 시세 반영")
         stats["change7d"] = change_rate(stats["median"], history, today)
+        seed_rows = [r for r in raw_seed if r["model_key"] == key]
+        stats["demo"] = bool(seed_rows) and all(r["memo"].startswith("[시연용]") for r in seed_rows)
         rp = info["releasePrice"]
         stats["residualRate"] = round(stats["median"] / rp, 4) if rp and stats["median"] else None
         results[key] = {**info, **stats}

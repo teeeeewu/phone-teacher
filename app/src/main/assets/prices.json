@@ -3,22 +3,23 @@
     "modelName": "갤럭시 S23",
     "storage": "256GB",
     "releasePrice": 1155000,
-    "sampleCount": 0,
-    "sellerCount": 0,
-    "outlierCount": 0,
+    "sampleCount": 9,
+    "sellerCount": 1,
+    "outlierCount": 1,
     "cappedCount": 0,
     "outOfBandCount": 0,
     "phase": "SEED",
-    "source": null,
+    "source": "MANUAL_SEED",
     "held": false,
     "pendingMedian": null,
     "confirmedJump": false,
-    "median": null,
-    "p25": null,
-    "p75": null,
+    "median": 333333,
+    "p25": 328571,
+    "p75": 340000,
     "change7d": null,
-    "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "demo": true,
+    "residualRate": 0.2886,
+    "generatedAt": "12/18 04:15"
   },
   "galaxy-s24_256gb": {
     "modelName": "갤럭시 S24",
@@ -38,8 +39,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "galaxy-s25_256gb": {
     "modelName": "갤럭시 S25",
@@ -59,8 +61,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "galaxy-zflip5_256gb": {
     "modelName": "갤럭시 Z플립5",
@@ -80,8 +83,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "galaxy-zflip6_256gb": {
     "modelName": "갤럭시 Z플립6",
@@ -101,8 +105,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "galaxy-a35_128gb": {
     "modelName": "갤럭시 A35",
@@ -122,29 +127,31 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-13_128gb": {
     "modelName": "아이폰 13",
     "storage": "128GB",
     "releasePrice": null,
-    "sampleCount": 0,
-    "sellerCount": 0,
+    "sampleCount": 8,
+    "sellerCount": 1,
     "outlierCount": 0,
     "cappedCount": 0,
     "outOfBandCount": 0,
     "phase": "SEED",
-    "source": null,
+    "source": "MANUAL_SEED",
     "held": false,
     "pendingMedian": null,
     "confirmedJump": false,
-    "median": null,
-    "p25": null,
-    "p75": null,
+    "median": 286944,
+    "p25": 279444,
+    "p75": 291309,
     "change7d": null,
+    "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-14_128gb": {
     "modelName": "아이폰 14",
@@ -164,8 +171,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-15_128gb": {
     "modelName": "아이폰 15",
@@ -185,8 +193,9 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-15pro_128gb": {
     "modelName": "아이폰 15 Pro",
@@ -206,20 +215,21 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-5s_32gb": {
     "modelName": "아이폰 5s",
     "storage": "32GB",
     "releasePrice": null,
-    "sampleCount": 0,
-    "sellerCount": 0,
+    "sampleCount": 3,
+    "sellerCount": 1,
     "outlierCount": 0,
     "cappedCount": 0,
     "outOfBandCount": 0,
     "phase": "SEED",
-    "source": null,
+    "source": "MANUAL_SEED",
     "held": false,
     "pendingMedian": null,
     "confirmedJump": false,
@@ -227,49 +237,52 @@
     "p25": null,
     "p75": null,
     "change7d": null,
+    "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-6s_32gb": {
     "modelName": "아이폰 6s",
     "storage": "32GB",
     "releasePrice": null,
-    "sampleCount": 0,
-    "sellerCount": 0,
-    "outlierCount": 0,
+    "sampleCount": 19,
+    "sellerCount": 1,
+    "outlierCount": 2,
     "cappedCount": 0,
     "outOfBandCount": 0,
     "phase": "SEED",
-    "source": null,
+    "source": "MANUAL_SEED",
     "held": false,
     "pendingMedian": null,
     "confirmedJump": false,
-    "median": null,
-    "p25": null,
-    "p75": null,
+    "median": 110000,
+    "p25": 100000,
+    "p75": 121111,
     "change7d": null,
+    "demo": false,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   },
   "iphone-se1_32gb": {
     "modelName": "아이폰 SE (1세대)",
     "storage": "32GB",
     "releasePrice": null,
-    "sampleCount": 0,
-    "sellerCount": 0,
+    "sampleCount": 6,
+    "sellerCount": 1,
     "outlierCount": 0,
     "cappedCount": 0,
     "outOfBandCount": 0,
     "phase": "SEED",
-    "source": null,
+    "source": "MANUAL_SEED",
     "held": false,
     "pendingMedian": null,
     "confirmedJump": false,
-    "median": null,
-    "p25": null,
-    "p75": null,
+    "median": 62250,
+    "p25": 61333,
+    "p75": 64375,
     "change7d": null,
+    "demo": true,
     "residualRate": null,
-    "generatedAt": "12/18 03:56"
+    "generatedAt": "12/18 04:15"
   }
 }
