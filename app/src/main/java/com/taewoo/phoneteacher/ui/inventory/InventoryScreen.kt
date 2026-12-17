@@ -1,5 +1,23 @@
 package com.taewoo.phoneteacher.ui.inventory
 
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.taewoo.phoneteacher.data.ImageCompressor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,8 +150,8 @@ fun InventoryScreen(
 
     if (showAdd) AddItemDialog(
         onDismiss = { showAdd = false },
-        onSubmit = { name, storage, grade, price, memo ->
-            vm.addItem(name, storage, grade, price, memo).also { if (it == null) showAdd = false }
+        onSubmit = { name, storage, grade, price, memo, image ->
+            vm.addItem(name, storage, grade, price, memo, image).also { if (it == null) showAdd = false }
         }
     )
     writing?.let { item ->
@@ -143,8 +161,8 @@ fun InventoryScreen(
         AddItemDialog(
             initial = item,
             onDismiss = { editing = null },
-            onSubmit = { name, storage, grade, price, memo ->
-                vm.editItem(item, name, storage, grade, price, memo).also { if (it == null) editing = null }
+            onSubmit = { name, storage, grade, price, memo, image ->
+                vm.editItem(item, name, storage, grade, price, memo, image).also { if (it == null) editing = null }
             }
         )
     }
@@ -170,6 +188,10 @@ fun InventoryScreen(
 private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onListing: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
+            if (item.imageBase64.isNotEmpty()) {
+                Thumbnail(item.imageBase64, 96)
+                Spacer(Modifier.height(8.dp))
+            }
             Text(
                 listOf(item.modelName, item.storage, item.grade.displayName).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium,
@@ -208,7 +230,7 @@ private fun ProfitText(profit: Long, marginPercent: Double?) {
 private fun AddItemDialog(
     initial: InventoryItem? = null,   // null이면 새 등록, 있으면 그 폰 수정
     onDismiss: () -> Unit,
-    onSubmit: (String, String, Grade, String, String) -> String?   // 에러 문구 or null
+    onSubmit: (String, String, Grade, String, String, String) -> String?   // 에러 문구 or null (마지막 = 사진 Base64)
 ) {
     var name by remember { mutableStateOf(initial?.modelName ?: "") }
     var storage by remember { mutableStateOf(initial?.storage ?: "") }
@@ -216,12 +238,27 @@ private fun AddItemDialog(
     var price by remember { mutableStateOf(initial?.buyPrice?.toString() ?: "") }
     var memo by remember { mutableStateOf(initial?.memo ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
+    var image by remember { mutableStateOf(initial?.imageBase64 ?: "") }
+    var compressing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 갤러리 사진 선택 (Photo Picker: 저장소 권한 필요 없음)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            compressing = true
+            scope.launch {
+                val encoded = withContext(Dispatchers.Default) { ImageCompressor.toBase64(context, uri) }
+                compressing = false
+                if (encoded != null) image = encoded else error = "사진을 불러오지 못했어요"
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "매입 등록" else "재고 수정") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it; error = null }, label = { Text("모델명 (예: 갤럭시 S23)") }, singleLine = true)
                 OutlinedTextField(storage, { storage = it }, label = { Text("용량 (예: 256GB)") }, singleLine = true)
                 OutlinedTextField(
@@ -237,10 +274,18 @@ private fun AddItemDialog(
                     }
                 }
                 OutlinedTextField(memo, { memo = it }, label = { Text("메모 (선택)") }, singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (image.isNotEmpty()) Thumbnail(image, 64)
+                    TextButton(enabled = !compressing, onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text(if (compressing) "압축 중…" else if (image.isEmpty()) "사진 추가" else "사진 바꾸기") }
+                    if (image.isNotEmpty()) TextButton(onClick = { image = "" }) { Text("사진 삭제", color = LossColor) }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = { error = onSubmit(name, storage, grade, price, memo) }) { Text("저장") } },
+        confirmButton = { TextButton(enabled = !compressing, onClick = { error = onSubmit(name, storage, grade, price, memo, image) }) { Text("저장") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
     )
 }
@@ -305,7 +350,7 @@ private fun ListingDialog(item: InventoryItem, vm: InventoryViewModel, onDismiss
         onDismissRequest = onDismiss,
         title = { Text("판매글 작성") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     price, { price = it }, label = { Text("희망 판매가 (선택)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -346,5 +391,19 @@ private fun ListingDialog(item: InventoryItem, vm: InventoryViewModel, onDismiss
         confirmButton = { TextButton(enabled = !loading, onClick = { error = vm.saveListing(item, text); if (error == null) onDismiss() }) { Text("저장") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } }
     )
+}
+
+/** Base64 사진을 정사각형 썸네일로 표시. 같은 문자열이면 다시 디코딩하지 않음 */
+@Composable
+private fun Thumbnail(base64: String, sizeDp: Int) {
+    val bitmap: Bitmap? = remember(base64) { ImageCompressor.decode(base64) }
+    bitmap?.let {
+        Image(
+            bitmap = it.asImageBitmap(),
+            contentDescription = "재고 사진",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(sizeDp.dp).clip(RoundedCornerShape(8.dp))
+        )
+    }
 }
 

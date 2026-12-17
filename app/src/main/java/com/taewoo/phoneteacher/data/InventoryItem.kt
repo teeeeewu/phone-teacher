@@ -20,7 +20,8 @@ data class InventoryItem(
     val sellPlatform: Platform? = null,
     val soldAt: Long? = null,
     val memo: String = "",
-    val listingText: String = ""      // 저장한 판매글 (없으면 빈 문자열)
+    val listingText: String = "",     // 저장한 판매글 (없으면 빈 문자열)
+    val imageBase64: String = ""      // 압축한 사진 (없으면 빈 문자열)
 ) {
     val isSold: Boolean get() = sellPrice != null
 

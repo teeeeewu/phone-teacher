@@ -70,22 +70,22 @@ class InventoryViewModel(
     fun clearError() = _state.update { it.copy(errorMessage = null) }
 
     /** 입력이 잘못됐으면 에러 문구를 돌려주고 저장 안 함. 맞으면 저장 시작하고 null */
-    fun addItem(modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String): String? {
+    fun addItem(modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String, imageBase64: String = ""): String? {
         val name = modelName.trim()
         checkName(name)?.let { return it }
         val price = PriceInput.parse(buyPriceText) ?: return "매입가를 숫자로 입력해 주세요"
 
-        save { repo.add(InventoryItem(modelName = name, storage = storage.trim(), grade = grade, buyPrice = price, memo = memo.trim())) }
+        save { repo.add(InventoryItem(modelName = name, storage = storage.trim(), grade = grade, buyPrice = price, memo = memo.trim(), imageBase64 = imageBase64)) }
         return null
     }
 
     /** 등록과 같은 검사를 거친 뒤 기본 정보만 수정 */
-    fun editItem(item: InventoryItem, modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String): String? {
+    fun editItem(item: InventoryItem, modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String, imageBase64: String = item.imageBase64): String? {
         val name = modelName.trim()
         checkName(name)?.let { return it }
         val price = PriceInput.parse(buyPriceText) ?: return "매입가를 숫자로 입력해 주세요"
 
-        save { repo.update(item.id, name, storage.trim(), grade, price, memo.trim()) }
+        save { repo.update(item.id, name, storage.trim(), grade, price, memo.trim(), imageBase64) }
         return null
     }
 

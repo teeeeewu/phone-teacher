@@ -28,7 +28,8 @@ service cloud.firestore {
         && d.grade in ['S', 'A', 'B', 'C']
         && (!('sellPrice' in d) || (d.sellPrice is int && d.sellPrice >= 0 && d.sellPrice <= 100000000))
         && (!('sellPlatform' in d) || d.sellPlatform in ['BUNJANG', 'DIRECT'])
-        && (!('listingText' in d) || (d.listingText is string && d.listingText.size() <= 2000));
+        && (!('listingText' in d) || (d.listingText is string && d.listingText.size() <= 2000))
+        && (!('imageBase64' in d) || (d.imageBase64 is string && d.imageBase64.size() <= 300000));
     }
   }
 }
