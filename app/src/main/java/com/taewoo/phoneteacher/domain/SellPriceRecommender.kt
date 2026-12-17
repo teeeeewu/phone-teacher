@@ -23,9 +23,9 @@ class SellPriceRecommender(
     private val calculator: ProfitCalculator = ProfitCalculator()   // 순이익 계산은 기존 계산기 재사용
 ) {
     fun recommend(
-        soldP25: Long,       // 최근 30일 판매완료 하위 25%
-        soldMedian: Long,    // 최근 30일 판매완료 중앙값
-        soldP75: Long,       // 최근 30일 판매완료 상위 25%
+        soldP25: Long,       // 최근 90일 판매완료 하위 25%
+        soldMedian: Long,    // 최근 90일 판매완료 중앙값
+        soldP75: Long,       // 최근 90일 판매완료 상위 25%
         soldCount: Int,
         change7d: Double,    // 7일 변동률 (-0.032 = -3.2%)
         grade: Grade,

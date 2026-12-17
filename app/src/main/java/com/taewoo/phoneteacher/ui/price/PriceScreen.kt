@@ -174,7 +174,8 @@ private fun MarketCard(title: String, p: MarketPrice?, releasePrice: Long?) {
             if (p == null || !p.hasPrice) {
                 Text("시세 데이터 부족", color = LossColor, fontWeight = FontWeight.Bold)
                 Text(
-                    "판매 기록 ${p?.sampleCount ?: 0}건 · 판매자 ${p?.sellerCount ?: 0}명 (5건 이상 쌓이면 공개)",
+                    if (p?.source == "MANUAL_SEED") "초기 기준 데이터 ${p.sampleCount}건 (5건 이상 쌓이면 공개)"
+                    else "판매 기록 ${p?.sampleCount ?: 0}건 · 판매자 ${p?.sellerCount ?: 0}명 (5건 이상 쌓이면 공개)",
                     style = MaterialTheme.typography.bodySmall
                 )
                 return@Column
