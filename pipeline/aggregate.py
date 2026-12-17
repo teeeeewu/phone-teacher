@@ -358,6 +358,13 @@ def run(args) -> int:
         out = ROOT / "out_prices.json"
         out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"\n(미리보기 모드) 결과를 {out.name} 에 저장했어. Firestore에 올리려면 --upload")
+    if args.export_app:
+        # 앱 내장 스냅샷: Firestore 연결 전·오프라인에서도 시세 화면이 동작하게
+        snapshot = {k: {**v, "generatedAt": datetime.now(KST).strftime("%m/%d %H:%M")} for k, v in results.items()}
+        dest = ROOT.parent / "app" / "src" / "main" / "assets" / "prices.json"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"앱 내장 시세 갱신: {dest}")
     return 0
 
 
@@ -406,6 +413,7 @@ def main(argv=None) -> int:
     p.add_argument("--with-users", action="store_true", help="동의한 사용자 판매 기록 포함")
     p.add_argument("--window-days", type=int, default=90, help="최근 며칠 판매만 쓸지 (기본 90)")
     p.add_argument("--today", help="기준 날짜 YYYY-MM-DD (테스트용)")
+    p.add_argument("--export-app", action="store_true", help="결과를 앱 assets/prices.json 으로도 저장")
     return run(p.parse_args(argv))
 
 
