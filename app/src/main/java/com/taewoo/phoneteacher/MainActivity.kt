@@ -21,6 +21,7 @@ import com.taewoo.phoneteacher.ui.inventory.InventoryScreen
 import com.taewoo.phoneteacher.ui.login.LoginScreen
 import com.taewoo.phoneteacher.ui.login.LoginViewModel
 import com.taewoo.phoneteacher.ui.price.PriceScreen
+import com.taewoo.phoneteacher.ui.stats.StatsScreen
 import com.taewoo.phoneteacher.ui.theme.PhonteacherTheme
 
 class MainActivity : ComponentActivity() {
@@ -31,7 +32,7 @@ class MainActivity : ComponentActivity() {
             PhonteacherTheme {
                 val vm: LoginViewModel = viewModel()
                 val state by vm.state.collectAsState()   // 상태가 바뀌면 화면이 자동으로 다시 그려짐
-                var tab by rememberSaveable { mutableIntStateOf(0) }   // 0 = 재고, 1 = 시세
+                var tab by rememberSaveable { mutableIntStateOf(0) }   // 0 = 재고, 1 = 시세, 2 = 통계
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
                                 icon = { Text("📦") }, label = { Text("내 재고") })
                             NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
                                 icon = { Text("📈") }, label = { Text("시세·추천") })
+                            NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
+                                icon = { Text("📊") }, label = { Text("통계") })
                         }
                     }
                 ) { innerPadding ->
@@ -59,7 +62,8 @@ class MainActivity : ComponentActivity() {
                             onSignOut = vm::signOut,
                             modifier = Modifier.padding(innerPadding)
                         )
-                        else -> PriceScreen(modifier = Modifier.padding(innerPadding))
+                        tab == 1 -> PriceScreen(modifier = Modifier.padding(innerPadding))
+                        else -> StatsScreen(uid = state.uid!!, modifier = Modifier.padding(innerPadding))
                     }
                 }
             }

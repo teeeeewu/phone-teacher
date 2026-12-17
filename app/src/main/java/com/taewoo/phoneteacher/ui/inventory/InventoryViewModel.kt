@@ -7,6 +7,7 @@ import com.taewoo.phoneteacher.data.InventoryRepository
 import com.taewoo.phoneteacher.domain.Grade
 import com.taewoo.phoneteacher.domain.Platform
 import com.taewoo.phoneteacher.domain.PriceInput
+import com.taewoo.phoneteacher.domain.SoldRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ enum class InventoryFilter(val displayName: String) {
 data class InventoryUiState(
     val items: List<InventoryItem> = emptyList(),
     val filter: InventoryFilter = InventoryFilter.IN_STOCK,
+    val query: String = "",          // 검색어: 모델명·용량·메모에서 찾음
     val isLoading: Boolean = true,
     val errorMessage: String? = null
 ) {
@@ -32,6 +34,14 @@ data class InventoryUiState(
             InventoryFilter.IN_STOCK -> items.filter { !it.isSold }
             InventoryFilter.SOLD -> items.filter { it.isSold }
             InventoryFilter.ALL -> items
+        }.filter { it.matches(query) }
+
+    // 통계 화면용: 판매완료된 폰만 (판매 시각이 없는 옛 기록은 제외)
+    val soldRecords: List<SoldRecord>
+        get() = items.mapNotNull { item ->
+            val soldAt = item.soldAt ?: return@mapNotNull null
+            val profit = item.profit()?.profit ?: return@mapNotNull null
+            SoldRecord(soldAt, item.buyPrice, profit)
         }
     val stockCount: Int get() = items.count { !it.isSold }
     val stockBuyTotal: Long get() = items.filter { !it.isSold }.sumOf { it.buyPrice }   // 재고에 묶인 돈
@@ -53,6 +63,7 @@ class InventoryViewModel(
     }
 
     fun setFilter(filter: InventoryFilter) = _state.update { it.copy(filter = filter) }
+    fun setQuery(query: String) = _state.update { it.copy(query = query) }
     fun clearError() = _state.update { it.copy(errorMessage = null) }
 
     /** 입력이 잘못됐으면 에러 문구를 돌려주고 저장 안 함. 맞으면 저장 시작하고 null */
@@ -101,4 +112,12 @@ class InventoryViewModel(
             }
         }
     }
+}
+
+// 공백으로 나눈 단어가 전부 들어 있으면 일치 (예: "s23 256" → 갤럭시 S23 · 256GB). 대소문자 무시
+private fun InventoryItem.matches(query: String): Boolean {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val text = "$modelName $storage ${grade.name} $memo".lowercase().replace(" ", "")
+    return words.all { text.contains(it) }
 }

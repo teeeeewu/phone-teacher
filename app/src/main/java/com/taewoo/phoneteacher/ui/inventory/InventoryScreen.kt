@@ -79,6 +79,15 @@ fun InventoryScreen(
             )
             Spacer(Modifier.height(8.dp))
 
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = vm::setQuery,
+                label = { Text("검색 (예: s23 256, 아이폰)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+
             // 필터 버튼
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InventoryFilter.entries.forEach { f ->
@@ -99,7 +108,7 @@ fun InventoryScreen(
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 state.visibleItems.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("폰이 없어요. 아래 '매입 등록'으로 추가해 보세요")
+                    Text(if (state.query.isBlank()) "폰이 없어요. 아래 '매입 등록'으로 추가해 보세요" else "'${state.query}'에 맞는 폰이 없어요")
                 }
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.visibleItems, key = { it.id }) { item ->
