@@ -33,6 +33,7 @@ fun LoginScreen(
     onPasswordChange: (String) -> Unit,
     onSignIn: () -> Unit,
     onSignUp: () -> Unit,
+    onGoogle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -75,6 +76,8 @@ fun LoginScreen(
             Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("로그인") }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth()) { Text("회원가입") }
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(onClick = onGoogle, modifier = Modifier.fillMaxWidth()) { Text("G  Google 계정으로 계속하기") }
         }
     }
 }

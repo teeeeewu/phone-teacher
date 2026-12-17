@@ -55,6 +55,10 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.ai)   // Firebase AI Logic: 판매글 초안 (Gemini Developer API, 무료 등급)
+    // 구글 로그인 (Credential Manager → Firebase Auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.play.services)  // Firebase 작업을 await()로 기다리기
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

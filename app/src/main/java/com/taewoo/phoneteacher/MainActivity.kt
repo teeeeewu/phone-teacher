@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import com.taewoo.phoneteacher.data.AlertNotifier
+import com.taewoo.phoneteacher.data.GoogleSignInHelper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -80,6 +81,11 @@ class MainActivity : ComponentActivity() {
                             onPasswordChange = vm::onPasswordChange,
                             onSignIn = vm::signIn,
                             onSignUp = vm::signUp,
+                            onGoogle = {
+                                // 계정 선택 창은 Activity 컨텍스트가 필요해서 화면에서 helper를 만들어 넘김
+                                val helper = GoogleSignInHelper(this@MainActivity)
+                                vm.signInWithGoogle { helper.requestIdToken() }
+                            },
                             modifier = Modifier.padding(innerPadding)
                         )
                         tab == 0 -> InventoryScreen(

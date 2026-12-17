@@ -2,6 +2,7 @@ package com.taewoo.phoneteacher.data
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -22,6 +23,10 @@ class AuthRepository(
     // 로그인
     suspend fun signIn(email: String, password: String): FirebaseUser =
         auth.signInWithEmailAndPassword(email, password).await().user!!
+
+    // 구글 로그인: 구글이 준 ID 토큰으로 Firebase 계정 로그인 (처음이면 자동 가입)
+    suspend fun signInWithGoogle(idToken: String): FirebaseUser =
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await().user!!
 
     fun signOut() = auth.signOut()
 }

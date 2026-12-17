@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.taewoo.phoneteacher.data.AuthRepository
+import com.taewoo.phoneteacher.data.GoogleSignInHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,23 @@ class LoginViewModel(
 
     fun signIn() = submit { email, pw -> repo.signIn(email, pw) }
     fun signUp() = submit { email, pw -> repo.signUp(email, pw) }
+
+    /** 구글 로그인: 화면이 계정 선택 창에서 받은 토큰을 넘겨주면 Firebase 로그인 */
+    fun signInWithGoogle(getIdToken: suspend () -> String) {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val user = repo.signInWithGoogle(getIdToken())
+                _state.update { it.copy(isLoading = false, uid = user.uid, userEmail = user.email, password = "") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GoogleSignInHelper.SignInException) {
+                _state.update { it.copy(isLoading = false, errorMessage = e.message) }
+            } catch (e: Exception) {
+                _state.update { it.copy(isLoading = false, errorMessage = toKoreanMessage(e)) }
+            }
+        }
+    }
 
     fun signOut() {
         repo.signOut()
