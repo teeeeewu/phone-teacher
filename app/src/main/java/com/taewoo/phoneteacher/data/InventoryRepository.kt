@@ -53,6 +53,19 @@ class InventoryRepository(
         ).await()
     }
 
+    // 기본 정보만 수정. 판매 정보(sellPrice 등)는 그대로 둠
+    suspend fun update(id: String, modelName: String, storage: String, grade: Grade, buyPrice: Long, memo: String) {
+        collection().document(id).update(
+            mapOf(
+                "modelName" to modelName,
+                "storage" to storage,
+                "grade" to grade.name,
+                "buyPrice" to buyPrice,
+                "memo" to memo
+            )
+        ).await()
+    }
+
     suspend fun delete(id: String) {
         collection().document(id).delete().await()
     }

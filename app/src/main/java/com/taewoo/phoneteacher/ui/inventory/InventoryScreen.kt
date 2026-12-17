@@ -62,6 +62,7 @@ fun InventoryScreen(
     var showAdd by remember { mutableStateOf(false) }
     var selling by remember { mutableStateOf<InventoryItem?>(null) }
     var deleting by remember { mutableStateOf<InventoryItem?>(null) }
+    var editing by remember { mutableStateOf<InventoryItem?>(null) }
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -102,7 +103,7 @@ fun InventoryScreen(
                 }
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(state.visibleItems, key = { it.id }) { item ->
-                        InventoryCard(item, onSell = { selling = item }, onDelete = { deleting = item })
+                        InventoryCard(item, onSell = { selling = item }, onEdit = { editing = item }, onDelete = { deleting = item })
                     }
                     item { Spacer(Modifier.height(80.dp)) }   // 버튼에 마지막 카드가 가리지 않게
                 }
@@ -121,6 +122,15 @@ fun InventoryScreen(
             vm.addItem(name, storage, grade, price, memo).also { if (it == null) showAdd = false }
         }
     )
+    editing?.let { item ->
+        AddItemDialog(
+            initial = item,
+            onDismiss = { editing = null },
+            onSubmit = { name, storage, grade, price, memo ->
+                vm.editItem(item, name, storage, grade, price, memo).also { if (it == null) editing = null }
+            }
+        )
+    }
     selling?.let { item ->
         SellDialog(
             item = item,
@@ -140,7 +150,7 @@ fun InventoryScreen(
 }
 
 @Composable
-private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onDelete: () -> Unit) {
+private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -159,6 +169,7 @@ private fun InventoryCard(item: InventoryItem, onSell: () -> Unit, onDelete: () 
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (!item.isSold) TextButton(onClick = onSell) { Text("판매 처리") }
+                TextButton(onClick = onEdit) { Text("수정") }
                 TextButton(onClick = onDelete) { Text("삭제", color = LossColor) }
             }
         }
@@ -177,19 +188,20 @@ private fun ProfitText(profit: Long, marginPercent: Double?) {
 
 @Composable
 private fun AddItemDialog(
+    initial: InventoryItem? = null,   // null이면 새 등록, 있으면 그 폰 수정
     onDismiss: () -> Unit,
     onSubmit: (String, String, Grade, String, String) -> String?   // 에러 문구 or null
 ) {
-    var name by remember { mutableStateOf("") }
-    var storage by remember { mutableStateOf("") }
-    var grade by remember { mutableStateOf(Grade.A) }
-    var price by remember { mutableStateOf("") }
-    var memo by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial?.modelName ?: "") }
+    var storage by remember { mutableStateOf(initial?.storage ?: "") }
+    var grade by remember { mutableStateOf(initial?.grade ?: Grade.A) }
+    var price by remember { mutableStateOf(initial?.buyPrice?.toString() ?: "") }
+    var memo by remember { mutableStateOf(initial?.memo ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("매입 등록") },
+        title = { Text(if (initial == null) "매입 등록" else "재고 수정") },
         text = {
             Column {
                 OutlinedTextField(name, { name = it; error = null }, label = { Text("모델명 (예: 갤럭시 S23)") }, singleLine = true)

@@ -58,12 +58,27 @@ class InventoryViewModel(
     /** 입력이 잘못됐으면 에러 문구를 돌려주고 저장 안 함. 맞으면 저장 시작하고 null */
     fun addItem(modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String): String? {
         val name = modelName.trim()
-        if (name.isEmpty()) return "모델명을 입력해 주세요"
-        if (name.length > 50) return "모델명이 너무 길어요 (50자 이하)"
+        checkName(name)?.let { return it }
         val price = PriceInput.parse(buyPriceText) ?: return "매입가를 숫자로 입력해 주세요"
 
         save { repo.add(InventoryItem(modelName = name, storage = storage.trim(), grade = grade, buyPrice = price, memo = memo.trim())) }
         return null
+    }
+
+    /** 등록과 같은 검사를 거친 뒤 기본 정보만 수정 */
+    fun editItem(item: InventoryItem, modelName: String, storage: String, grade: Grade, buyPriceText: String, memo: String): String? {
+        val name = modelName.trim()
+        checkName(name)?.let { return it }
+        val price = PriceInput.parse(buyPriceText) ?: return "매입가를 숫자로 입력해 주세요"
+
+        save { repo.update(item.id, name, storage.trim(), grade, price, memo.trim()) }
+        return null
+    }
+
+    private fun checkName(name: String): String? = when {
+        name.isEmpty() -> "모델명을 입력해 주세요"
+        name.length > 50 -> "모델명이 너무 길어요 (50자 이하)"
+        else -> null
     }
 
     fun sell(item: InventoryItem, sellPriceText: String, platform: Platform): String? {
