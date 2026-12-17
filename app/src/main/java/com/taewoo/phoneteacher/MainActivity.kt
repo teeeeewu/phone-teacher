@@ -1,6 +1,17 @@
 package com.taewoo.phoneteacher
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
+import com.taewoo.phoneteacher.data.AlertNotifier
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +44,21 @@ class MainActivity : ComponentActivity() {
                 val vm: LoginViewModel = viewModel()
                 val state by vm.state.collectAsState()   // 상태가 바뀌면 화면이 자동으로 다시 그려짐
                 var tab by rememberSaveable { mutableIntStateOf(0) }   // 0 = 재고, 1 = 시세, 2 = 통계
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val checkAlerts: () -> Unit = {
+                    scope.launch { runCatching { AlertNotifier(context.applicationContext).checkAndNotify() } }
+                }
+                val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    if (granted) checkAlerts()   // 방금 허락했으면 바로 확인
+                }
+                // 로그인될 때마다(앱 실행 포함) 한 번: 내 재고 기종 시세 하락 확인 → 폰 알림
+                LaunchedEffect(state.uid) {
+                    if (state.uid == null) return@LaunchedEffect
+                    val needAsk = Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    if (needAsk) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) else checkAlerts()
+                }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
