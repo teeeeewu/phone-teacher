@@ -4,7 +4,7 @@
 import unittest
 from datetime import date, timedelta
 
-from aggregate import (Sale, aggregate_model, backfill_history, change_rate, user_record_to_sale, estimate_grade, parse_sale,
+from aggregate import (Sale, aggregate_model, backfill_history, change_rate, user_record_to_sale, match_model_key, estimate_grade, parse_sale,
                        quartiles, remove_outliers, to_a_grade)
 
 MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": 1_155_000},
@@ -292,4 +292,11 @@ class UserRecordTest(unittest.TestCase):
                                               "soldAt": self.sold_ms, "grade": "A"}, self.models, date(2026, 12, 18))
         self.assertIsNone(sale)
         self.assertIn("기종", err)
+
+    def test_모델명_표기가_달라도_매칭(self):
+        models = {"iphone-15_128gb": {"modelName": "아이폰 15", "storage": "128GB"},
+                  "iphone-15pro_128gb": {"modelName": "아이폰 15 Pro", "storage": "128GB"}}
+        self.assertEqual(match_model_key("iPhone 15 Pro 블루", "128gb", models), "iphone-15pro_128gb")
+        self.assertEqual(match_model_key("아이폰15", "128 GB", models), "iphone-15_128gb")
+        self.assertIsNone(match_model_key("아이폰 15", "", models))   # 용량 없으면 제외
 

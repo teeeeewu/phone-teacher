@@ -214,18 +214,37 @@ def load_seed(path: Path, models: dict, today: date, report: Report) -> list[Sal
     return sales
 
 
+_ALIASES = {"iphone": "아이폰", "galaxy": "갤럭시", "flip": "플립"}
+
+
+def _norm(text: str) -> str:
+    t = text.lower().replace(" ", "").replace("(", "").replace(")", "")
+    for en, ko in _ALIASES.items():
+        t = t.replace(en, ko)
+    return t
+
+
+def match_model_key(model_name: str, storage: str, models: dict) -> str | None:
+    """자유 입력 모델명 → 기종 key (앱의 PriceAlert.matchKey 와 같은 규칙)
+    공백·대소문자·영문 표기 무시, 기종명이 포함되면 일치, 여러 개면 가장 긴 이름(15 Pro > 15),
+    용량이 적혀 있으면 용량도 같아야 함. 용량이 비어 있으면 용량이 갈리는 시세에 섞이지 않게 제외"""
+    name, cap = _norm(model_name), _norm(storage)
+    if not cap:
+        return None
+    hits = [(len(_norm(m["modelName"])), k) for k, m in models.items()
+            if _norm(m["modelName"]) in name and _norm(m["storage"]) == cap]
+    return max(hits)[1] if hits else None
+
+
 def user_record_to_sale(uid: str, d: dict, models: dict, today: date) -> tuple[Sale | None, str | None]:
     """재고 문서 1개 → Sale. 아직 안 팔린 재고면 (None, None).
     모델명은 사용자가 자유롭게 적으므로 공백·대소문자를 무시하고 models.csv 와 맞춤.
     uid는 해시로만 남기고 메모·매입가 등 다른 정보는 쓰지 않음 (가입 시 안내한 범위: 판매가·기종·등급·판매일)"""
     if d.get("sellPrice") is None:
         return None, None
-    name_to_key = {(m["modelName"].replace(" ", "").lower(), m["storage"].replace(" ", "").lower()): k
-                   for k, m in models.items()}
-    key = name_to_key.get((str(d.get("modelName", "")).replace(" ", "").lower(),
-                           str(d.get("storage", "")).replace(" ", "").lower()))
+    key = match_model_key(str(d.get("modelName", "")), str(d.get("storage", "")), models)
     if key is None:
-        return None, "사용자 기록: 집계 대상 기종 아님"
+        return None, "사용자 기록: 집계 대상 기종 아님 (기종 목록에 없거나 용량 미입력)"
     sold_ms = d.get("soldAt") or 0
     row = {
         "model_key": key,
