@@ -43,33 +43,20 @@ class InventoryRepository(
         collection().add(item.toMap()).await()
     }
 
-    suspend fun markSold(id: String, sellPrice: Long, platform: Platform) {
-        collection().document(id).update(
-            mapOf(
-                "sellPrice" to sellPrice,
-                "sellPlatform" to platform.name,
-                "soldAt" to System.currentTimeMillis()
-            )
-        ).await()
+    // 판매·수정·판매글 저장은 문서 전체를 다시 저장(set)
+    // update는 서버에 문서가 없으면 NOT_FOUND로 실패함 (예: 사진이 큰 등록이 서버에 다 올라가기 전에 앱이 꺼진 경우)
+    // set은 문서가 없으면 새로 만들고 있으면 덮어써서 이런 경우에도 저장됨. 보안 규칙 검사는 그대로 받음
+    suspend fun save(item: InventoryItem) {
+        collection().document(item.id).set(item.toMap()).await()
     }
 
-    // 기본 정보만 수정. 판매 정보(sellPrice 등)는 그대로 둠
-    suspend fun update(id: String, modelName: String, storage: String, grade: Grade, buyPrice: Long, memo: String, imageBase64: String) {
-        collection().document(id).update(
-            mapOf(
-                "modelName" to modelName,
-                "storage" to storage,
-                "grade" to grade.name,
-                "buyPrice" to buyPrice,
-                "memo" to memo,
-                "imageBase64" to imageBase64
-            )
-        ).await()
-    }
+    suspend fun markSold(item: InventoryItem, sellPrice: Long, platform: Platform) =
+        save(item.copy(sellPrice = sellPrice, sellPlatform = platform, soldAt = System.currentTimeMillis()))
 
-    suspend fun saveListing(id: String, text: String) {
-        collection().document(id).update("listingText", text).await()
-    }
+    suspend fun update(item: InventoryItem, modelName: String, storage: String, grade: Grade, buyPrice: Long, memo: String, imageBase64: String) =
+        save(item.copy(modelName = modelName, storage = storage, grade = grade, buyPrice = buyPrice, memo = memo, imageBase64 = imageBase64))
+
+    suspend fun saveListing(item: InventoryItem, text: String) = save(item.copy(listingText = text))
 
     suspend fun delete(id: String) {
         collection().document(id).delete().await()

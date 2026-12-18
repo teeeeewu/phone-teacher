@@ -85,7 +85,7 @@ class InventoryViewModel(
         checkName(name)?.let { return it }
         val price = PriceInput.parse(buyPriceText) ?: return "매입가를 숫자로 입력해 주세요"
 
-        save { repo.update(item.id, name, storage.trim(), grade, price, memo.trim(), imageBase64) }
+        save { repo.update(item, name, storage.trim(), grade, price, memo.trim(), imageBase64) }
         return null
     }
 
@@ -97,7 +97,7 @@ class InventoryViewModel(
 
     fun sell(item: InventoryItem, sellPriceText: String, platform: Platform): String? {
         val price = PriceInput.parse(sellPriceText) ?: return "판매가를 숫자로 입력해 주세요"
-        save { repo.markSold(item.id, price, platform) }
+        save { repo.markSold(item, price, platform) }
         return null
     }
 
@@ -113,7 +113,7 @@ class InventoryViewModel(
         val t = text.trim()
         if (t.isEmpty()) return "판매글이 비어 있어요"
         if (t.length > 2000) return "판매글이 너무 길어요 (2000자 이하)"
-        save { repo.saveListing(item.id, t) }
+        save { repo.saveListing(item, t) }
         return null
     }
 
