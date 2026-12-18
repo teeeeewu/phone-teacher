@@ -16,25 +16,25 @@ class ListingWriter {
     data class Result(val text: String, val fromAi: Boolean, val failReason: String? = null)
 
     suspend fun write(input: ListingInput): Result {
-        return try {
-            val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(MODEL)
-            val text = withTimeout(15_000) { model.generateContent(ListingTemplate.prompt(input)).text }
-                ?.trim()
-            if (text.isNullOrEmpty() || !text.startsWith("[제목]")) {
-                Result(ListingTemplate.template(input), false, "AI 응답 형식이 맞지 않아 기본 템플릿 사용")
-            } else {
-                Result(text, true)
+        var lastError = ""
+        // 모델이 바뀌거나 지역에 따라 없는 경우가 있어서 순서대로 시도
+        for (name in MODELS) {
+            try {
+                val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(name)
+                val text = withTimeout(15_000) { model.generateContent(ListingTemplate.prompt(input)).text }?.trim()
+                if (!text.isNullOrEmpty() && text.startsWith("[제목]")) return Result(text, true)
+                lastError = "응답 형식 불일치"
+            } catch (e: CancellationException) {
+                if (e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                lastError = "응답 시간 초과"
+            } catch (e: Exception) {
+                lastError = "${e.javaClass.simpleName}: ${e.message?.take(120) ?: ""}"
             }
-        } catch (e: CancellationException) {
-            if (e is kotlinx.coroutines.TimeoutCancellationException) {
-                Result(ListingTemplate.template(input), false, "AI 응답이 늦어 기본 템플릿 사용")
-            } else throw e
-        } catch (e: Exception) {
-            Result(ListingTemplate.template(input), false, "AI 사용 불가(${e.javaClass.simpleName}) → 기본 템플릿 사용")
         }
+        return Result(ListingTemplate.template(input), false, "AI 사용 불가 → 기본 템플릿 사용\n($lastError)")
     }
 
     companion object {
-        const val MODEL = "gemini-3.5-flash"   // 모델이 바뀌면 여기만 수정
+        val MODELS = listOf("gemini-3.5-flash", "gemini-2.5-flash", "gemini-flash-latest")   // 앞에서부터 시도
     }
 }
