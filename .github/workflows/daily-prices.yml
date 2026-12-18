@@ -1,0 +1,43 @@
+# 매일 새벽 3시(한국 시간) 시세 집계 → Firestore 업로드
+# 필요: 레포 Settings → Secrets and variables → Actions → FIREBASE_SERVICE_ACCOUNT (서비스 계정 키 json 내용 전체)
+name: 매일 시세 집계
+
+on:
+  schedule:
+    - cron: "0 18 * * *"   # UTC 18:00 = KST 03:00
+  workflow_dispatch:        # Actions 탭에서 수동 실행
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 라이브러리 설치
+        run: pip install -r pipeline/requirements.txt
+
+      - name: 테스트 (실패하면 업로드 안 함)
+        working-directory: pipeline
+        run: python -m unittest test_aggregate -v
+
+      - name: 서비스 계정 키 준비
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT 시크릿이 없어요"; exit 1; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+
+      - name: 집계 + 업로드
+        working-directory: pipeline
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: python aggregate.py --upload --with-users
+
+      - name: 키 파일 삭제
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

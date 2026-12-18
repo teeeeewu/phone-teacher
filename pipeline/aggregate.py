@@ -214,34 +214,50 @@ def load_seed(path: Path, models: dict, today: date, report: Report) -> list[Sal
     return sales
 
 
+def user_record_to_sale(uid: str, d: dict, models: dict, today: date) -> tuple[Sale | None, str | None]:
+    """재고 문서 1개 → Sale. 아직 안 팔린 재고면 (None, None).
+    모델명은 사용자가 자유롭게 적으므로 공백·대소문자를 무시하고 models.csv 와 맞춤.
+    uid는 해시로만 남기고 메모·매입가 등 다른 정보는 쓰지 않음 (가입 시 안내한 범위: 판매가·기종·등급·판매일)"""
+    if d.get("sellPrice") is None:
+        return None, None
+    name_to_key = {(m["modelName"].replace(" ", "").lower(), m["storage"].replace(" ", "").lower()): k
+                   for k, m in models.items()}
+    key = name_to_key.get((str(d.get("modelName", "")).replace(" ", "").lower(),
+                           str(d.get("storage", "")).replace(" ", "").lower()))
+    if key is None:
+        return None, "사용자 기록: 집계 대상 기종 아님"
+    sold_ms = d.get("soldAt") or 0
+    row = {
+        "model_key": key,
+        "price": d.get("sellPrice"),
+        "sold_date": datetime.fromtimestamp(sold_ms / 1000, KST).date().isoformat(),
+        "grade": d.get("grade", ""),
+    }
+    sale, err = parse_sale(row, models, "USER_TRANSACTION", today)
+    if err:
+        return None, f"사용자 기록: {err}"
+    sale.seller = hashlib.sha256(uid.encode()).hexdigest()[:12]   # uid 그대로 쓰지 않음
+    return sale, None
+
+
 def load_user_sales(db, models: dict, today: date, report: Report) -> list[Sale]:
-    """통계 활용에 동의한 사용자(users/{uid}.statsConsent == true)의 판매완료 기록만.
-    모델명+용량을 models.csv 와 맞춰서 model_key로 바꿈. uid·메모 등은 결과에 남기지 않음."""
-    name_to_key = {(m["modelName"].replace(" ", "").lower(), m["storage"].lower()): k for k, m in models.items()}
+    """모든 사용자의 판매완료 기록 (회원가입 화면에서 '판매 기록은 익명 시세 통계에 쓰인다'고 안내)
+    - users/{uid} 문서는 따로 만들지 않고 재고만 하위 컬렉션에 있으므로, 사용자 목록이 아니라
+      collection_group("inventory") 로 전체 재고를 한 번에 읽음
+    - 나중에 '통계 제외' 설정을 켠 사용자(users/{uid}.statsOptOut == true)는 건너뜀"""
+    opted_out = {u.id for u in db.collection("users").where("statsOptOut", "==", True).stream()}
     sales = []
-    for user in db.collection("users").where("statsConsent", "==", True).stream():
-        for doc in user.reference.collection("inventory").stream():
-            d = doc.to_dict()
-            if d.get("sellPrice") is None:
-                continue   # 아직 재고
-            report.input_count += 1
-            key = name_to_key.get((str(d.get("modelName", "")).replace(" ", "").lower(),
-                                   str(d.get("storage", "")).lower()))
-            if key is None:
-                report.rejected.append("사용자 기록: 집계 대상 기종 아님")
-                continue
-            sold_ms = d.get("soldAt") or 0
-            row = {
-                "model_key": key,
-                "price": d.get("sellPrice"),
-                "sold_date": datetime.fromtimestamp(sold_ms / 1000, KST).date().isoformat(),
-                "grade": d.get("grade", ""),
-            }
-            sale, err = parse_sale(row, models, "USER_TRANSACTION", today)
-            if err:
-                report.rejected.append(f"사용자 기록: {err}")
-                continue
-            sale.seller = hashlib.sha256(user.id.encode()).hexdigest()[:12]   # uid 그대로 쓰지 않음
+    for doc in db.collection_group("inventory").stream():
+        owner = doc.reference.parent.parent
+        if owner is None or owner.id in opted_out:
+            continue
+        sale, err = user_record_to_sale(owner.id, doc.to_dict() or {}, models, today)
+        if sale is None and err is None:
+            continue   # 아직 재고
+        report.input_count += 1
+        if err:
+            report.rejected.append(err)
+        else:
             sales.append(sale)
     return sales
 
@@ -442,7 +458,7 @@ def print_table(results: dict, report: Report, today: date):
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="폰선생 시세 집계")
     p.add_argument("--upload", action="store_true", help="Firestore에 저장")
-    p.add_argument("--with-users", action="store_true", help="동의한 사용자 판매 기록 포함")
+    p.add_argument("--with-users", action="store_true", help="사용자 판매 기록 포함 (통계 제외 설정한 사용자 빼고)")
     p.add_argument("--window-days", type=int, default=90, help="최근 며칠 판매만 쓸지 (기본 90)")
     p.add_argument("--today", help="기준 날짜 YYYY-MM-DD (테스트용)")
     p.add_argument("--export-app", action="store_true", help="결과를 앱 assets/prices.json 으로도 저장")

@@ -4,7 +4,7 @@
 import unittest
 from datetime import date, timedelta
 
-from aggregate import (Sale, aggregate_model, backfill_history, change_rate, estimate_grade, parse_sale,
+from aggregate import (Sale, aggregate_model, backfill_history, change_rate, user_record_to_sale, estimate_grade, parse_sale,
                        quartiles, remove_outliers, to_a_grade)
 
 MODELS = {"galaxy-s23_256gb": {"modelName": "갤럭시 S23", "storage": "256GB", "releasePrice": 1_155_000},
@@ -267,4 +267,29 @@ class BackfillTest(unittest.TestCase):
         sales = self._sales(start, [100_000] * 5) + [Sale("m", 300_000, date(2026, 12, 9), "A", "MANUAL_SEED")]
         h = backfill_history(sales, date(2026, 12, 9), 90, days=9)
         self.assertEqual(h["2026-12-08"], 100_000)
+
+
+class UserRecordTest(unittest.TestCase):
+    """앱 재고 문서 → 시세용 판매 기록 변환"""
+    models = {"iphone-6s_32gb": {"modelName": "아이폰 6s", "storage": "32GB", "releasePrice": None}}
+    sold_ms = 1_796_000_000_000   # 2026-11-30 근처
+
+    def test_판매완료만_변환하고_uid는_해시(self):
+        d = {"modelName": "아이폰6S", "storage": "32gb", "grade": "B", "sellPrice": 95_000, "soldAt": self.sold_ms}
+        sale, err = user_record_to_sale("uid-abc", d, self.models, date(2026, 12, 18))
+        self.assertIsNone(err)
+        self.assertEqual(sale.model_key, "iphone-6s_32gb")
+        self.assertEqual(sale.source, "USER_TRANSACTION")
+        self.assertNotIn("uid-abc", sale.seller)
+        self.assertEqual(len(sale.seller), 12)
+
+    def test_아직_재고면_건너뜀(self):
+        self.assertEqual(user_record_to_sale("u", {"modelName": "아이폰 6s", "storage": "32GB"},
+                                             self.models, date(2026, 12, 18)), (None, None))
+
+    def test_목록에_없는_기종은_거부(self):
+        sale, err = user_record_to_sale("u", {"modelName": "샤오미 14", "storage": "256GB", "sellPrice": 300_000,
+                                              "soldAt": self.sold_ms, "grade": "A"}, self.models, date(2026, 12, 18))
+        self.assertIsNone(sale)
+        self.assertIn("기종", err)
 

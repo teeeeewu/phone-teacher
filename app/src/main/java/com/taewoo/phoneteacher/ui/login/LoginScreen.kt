@@ -78,6 +78,13 @@ fun LoginScreen(
             OutlinedButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth()) { Text("회원가입") }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onGoogle, modifier = Modifier.fillMaxWidth()) { Text("G  Google 계정으로 계속하기") }
+            Spacer(Modifier.height(16.dp))
+            // 시세 크라우드소싱 안내 (번개장터처럼 가입 시 통계 활용을 알림)
+            Text(
+                "가입하면 판매 처리한 기록 중 판매가·기종·등급·판매일만 익명으로 시세 통계에 쓰여요. " +
+                    "이름·이메일·매입가·메모는 쓰지 않아요.",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
